@@ -1,0 +1,22 @@
+{
+  "sales": [
+    {
+      "Rep": "Alice",
+      "Sales": "500"
+    },
+    {
+      "Rep": "Bob",
+      "Sales": "700"
+    }
+  ],
+  "expenses": [
+    {
+      "Category": "Travel",
+      "Cost": "200"
+    },
+    {
+      "Category": "Software",
+      "Cost": "450"
+    }
+  ]
+}

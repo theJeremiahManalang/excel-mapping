@@ -1,0 +1,44 @@
+import type { ParseLimits, WorkbookAdapter } from "../adapters/types.js";
+import type { ValueMode } from "../grid/types.js";
+import type { SupportedSpecVersion } from "../spec/version.js";
+
+export type WarningCode =
+  "RANGE_TRUNCATED" | "HEADER_MISMATCH" | "EMPTY_RESULT" | "MERGED_CELL_ADJUSTED";
+
+export interface Warning {
+  readonly code: WarningCode;
+  readonly mappingKey: string;
+  readonly message: string;
+  readonly details?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface ExtractFromGridOptions {
+  readonly sheetName?: string | undefined;
+  readonly valueMode?: ValueMode | undefined;
+  readonly trim?: boolean | undefined;
+  readonly skipHiddenRows?: boolean | undefined;
+  readonly strict?: boolean | undefined;
+}
+
+export interface ExtractOptions {
+  /** Override the sheet specified in config (name or 0-based index). */
+  readonly sheet?: string | number | null | undefined;
+  readonly valueMode?: ValueMode | undefined;
+  readonly trim?: boolean | undefined;
+  readonly skipHiddenRows?: boolean | undefined;
+  readonly strict?: boolean | undefined;
+  readonly limits?: ParseLimits | undefined;
+  readonly adapter?: WorkbookAdapter | undefined;
+}
+
+export interface ExtractMeta {
+  readonly sheet: string;
+  readonly rowsRead: number;
+  readonly specVersion: SupportedSpecVersion;
+}
+
+export interface ExtractResult {
+  readonly fields: Record<string, unknown>;
+  readonly warnings: readonly Warning[];
+  readonly meta: ExtractMeta;
+}

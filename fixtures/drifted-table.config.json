@@ -1,0 +1,18 @@
+{
+  "specVersion": 1,
+  "sheet": "Items",
+  "mappings": [
+    {
+      "key": "items",
+      "direction": "below",
+      "occurrence": "continuous",
+      "header": {
+        "start": "A1",
+        "end": "D1"
+      },
+      "rangeType": "untilBlank",
+      "rangeValue": null,
+      "expectedHeaderText": ["SKU", "Description", "Qty", "Price"]
+    }
+  ]
+}

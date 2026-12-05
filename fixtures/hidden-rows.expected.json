@@ -1,0 +1,16 @@
+{
+  "records": [
+    {
+      "ID": "1",
+      "Name": "Visible Row 1"
+    },
+    {
+      "ID": "2",
+      "Name": "Hidden Row 2"
+    },
+    {
+      "ID": "3",
+      "Name": "Visible Row 3"
+    }
+  ]
+}

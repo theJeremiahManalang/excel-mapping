@@ -1,0 +1,18 @@
+{
+  "specVersion": 1,
+  "sheet": null,
+  "mappings": [
+    {
+      "key": "entries",
+      "direction": "below",
+      "occurrence": "continuous",
+      "header": {
+        "start": "A1",
+        "end": "C1"
+      },
+      "rangeType": "untilBlank",
+      "rangeValue": null,
+      "expectedHeaderText": ["Code", "Label", "Count"]
+    }
+  ]
+}

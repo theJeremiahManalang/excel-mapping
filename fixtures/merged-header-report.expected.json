@@ -1,0 +1,16 @@
+{
+  "report_rows": [
+    {
+      "Region": "North",
+      "Product": "Alpha",
+      "Q1": "120",
+      "Q2": "150"
+    },
+    {
+      "Region": "South",
+      "Product": "Beta",
+      "Q1": "90",
+      "Q2": "110"
+    }
+  ]
+}

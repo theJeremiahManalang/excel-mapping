@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "Code": "A10",
+      "Label": "Alpha",
+      "Count": "4"
+    },
+    {
+      "Code": "B20",
+      "Label": "Beta",
+      "Count": "9"
+    },
+    {
+      "Code": "C30",
+      "Label": "Gamma",
+      "Count": "12"
+    }
+  ]
+}

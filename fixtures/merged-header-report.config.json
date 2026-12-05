@@ -1,0 +1,18 @@
+{
+  "specVersion": 1,
+  "sheet": null,
+  "mappings": [
+    {
+      "key": "report_rows",
+      "direction": "below",
+      "occurrence": "continuous",
+      "header": {
+        "start": "A3",
+        "end": "D3"
+      },
+      "rangeType": "untilBlank",
+      "rangeValue": null,
+      "expectedHeaderText": ["Region", "Product", "Q1", "Q2"]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "specVersion": 1,
+  "sheet": "Dashboard",
+  "mappings": [
+    {
+      "key": "sales",
+      "direction": "below",
+      "occurrence": "continuous",
+      "header": {
+        "start": "A1",
+        "end": "B1"
+      },
+      "rangeType": "untilBlank",
+      "rangeValue": null,
+      "expectedHeaderText": ["Rep", "Sales"]
+    },
+    {
+      "key": "expenses",
+      "direction": "below",
+      "occurrence": "continuous",
+      "header": {
+        "start": "A5",
+        "end": "B5"
+      },
+      "rangeType": "untilValue",
+      "rangeValue": "TOTAL",
+      "expectedHeaderText": ["Category", "Cost"]
+    }
+  ]
+}

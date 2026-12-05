@@ -1,0 +1,42 @@
+{
+  "specVersion": 1,
+  "sheet": 0,
+  "mappings": [
+    {
+      "key": "invoice_no",
+      "direction": "right",
+      "occurrence": "single",
+      "header": {
+        "start": "A1",
+        "end": "A1"
+      },
+      "rangeType": null,
+      "rangeValue": null,
+      "expectedHeaderText": ["Invoice No:"]
+    },
+    {
+      "key": "customer",
+      "direction": "right",
+      "occurrence": "single",
+      "header": {
+        "start": "A2",
+        "end": "A2"
+      },
+      "rangeType": null,
+      "rangeValue": null,
+      "expectedHeaderText": ["Customer:"]
+    },
+    {
+      "key": "line_items",
+      "direction": "below",
+      "occurrence": "continuous",
+      "header": {
+        "start": "A5",
+        "end": "B5"
+      },
+      "rangeType": "untilBlank",
+      "rangeValue": null,
+      "expectedHeaderText": ["Item", "Amount"]
+    }
+  ]
+}

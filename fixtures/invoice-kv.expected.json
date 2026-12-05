@@ -1,0 +1,14 @@
+{
+  "invoice_no": "INV-2026-0042",
+  "customer": "Acme Corp",
+  "line_items": [
+    {
+      "Item": "Consulting",
+      "Amount": "1500"
+    },
+    {
+      "Item": "Hosting",
+      "Amount": "300"
+    }
+  ]
+}

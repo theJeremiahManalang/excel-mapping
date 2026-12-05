@@ -1,0 +1,18 @@
+{
+  "specVersion": 1,
+  "sheet": "Metrics",
+  "mappings": [
+    {
+      "key": "metrics",
+      "direction": "below",
+      "occurrence": "continuous",
+      "header": {
+        "start": "A1",
+        "end": "C1"
+      },
+      "rangeType": "untilBlank",
+      "rangeValue": null,
+      "expectedHeaderText": ["Date", "Rate", "Amount"]
+    }
+  ]
+}

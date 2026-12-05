@@ -1,0 +1,366 @@
+import { colLettersToIndex } from "../grid/a1.js";
+import type { CellAddress, CellRange, Grid } from "../grid/types.js";
+import type { MappingRule } from "../spec/types.js";
+import { resolveHeaderRange } from "./resolveHeaderRange.js";
+import type { ResolveOptions, ResolvedDataRange } from "./types.js";
+
+function computeStartCoordinate(
+  grid: Grid,
+  direction: MappingRule["direction"],
+  headerRange: CellRange,
+  headerCells: readonly CellAddress[],
+): { start: number; mergedHeaderAdjusted: boolean } {
+  if (direction === "below") {
+    let maxRow = headerRange.end.row;
+    for (const cell of headerCells) {
+      const merge = grid.getMergeAt(cell.row, cell.col);
+      if (merge !== null && merge.end.row > maxRow) {
+        maxRow = merge.end.row;
+      }
+    }
+    return {
+      start: maxRow + 1,
+      mergedHeaderAdjusted: maxRow > headerRange.end.row,
+    };
+  }
+
+  if (direction === "right") {
+    let maxCol = headerRange.end.col;
+    for (const cell of headerCells) {
+      const merge = grid.getMergeAt(cell.row, cell.col);
+      if (merge !== null && merge.end.col > maxCol) {
+        maxCol = merge.end.col;
+      }
+    }
+    return {
+      start: maxCol + 1,
+      mergedHeaderAdjusted: maxCol > headerRange.end.col,
+    };
+  }
+
+  // left
+  let minCol = headerRange.start.col;
+  for (const cell of headerCells) {
+    const merge = grid.getMergeAt(cell.row, cell.col);
+    if (merge !== null && merge.start.col < minCol) {
+      minCol = merge.start.col;
+    }
+  }
+  return {
+    start: minCol - 1,
+    mergedHeaderAdjusted: minCol < headerRange.start.col,
+  };
+}
+
+function isRowSpanBlank(
+  grid: Grid,
+  row: number,
+  minCol: number,
+  maxCol: number,
+  trim: boolean,
+): boolean {
+  for (let col = minCol; col <= maxCol; col += 1) {
+    if (!grid.isBlank(row, col, { trim })) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function rowSpanMatchesValue(
+  grid: Grid,
+  row: number,
+  minCol: number,
+  maxCol: number,
+  target: string,
+  trim: boolean,
+): boolean {
+  for (let col = minCol; col <= maxCol; col += 1) {
+    if (grid.getText(row, col, { trim }) === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isColSpanBlank(
+  grid: Grid,
+  col: number,
+  minRow: number,
+  maxRow: number,
+  trim: boolean,
+): boolean {
+  for (let row = minRow; row <= maxRow; row += 1) {
+    if (!grid.isBlank(row, col, { trim })) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function colSpanMatchesValue(
+  grid: Grid,
+  col: number,
+  minRow: number,
+  maxRow: number,
+  target: string,
+  trim: boolean,
+): boolean {
+  for (let row = minRow; row <= maxRow; row += 1) {
+    if (grid.getText(row, col, { trim }) === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Resolves the data range(s) and ordered step indices for a validated mapping rule on a Grid.
+ */
+export function resolveDataRange(
+  grid: Grid,
+  mapping: MappingRule,
+  options?: ResolveOptions,
+): ResolvedDataRange {
+  const trim = options?.trim ?? true;
+  const skipHiddenRows = options?.skipHiddenRows ?? false;
+  const header = resolveHeaderRange(grid, mapping);
+  const { start, mergedHeaderAdjusted } = computeStartCoordinate(
+    grid,
+    mapping.direction,
+    header.range,
+    header.cells,
+  );
+
+  if (mapping.occurrence === "single") {
+    const target: CellAddress =
+      mapping.direction === "below"
+        ? { row: start, col: header.range.start.col }
+        : { row: header.range.start.row, col: start };
+
+    if (
+      target.row < 0 ||
+      target.col < 0 ||
+      target.row >= grid.rowCount ||
+      target.col >= grid.colCount
+    ) {
+      return {
+        ranges: [],
+        steps: [],
+        truncated: true,
+        mergedHeaderAdjusted,
+      };
+    }
+
+    return {
+      ranges: [{ start: target, end: target }],
+      steps: [mapping.direction === "below" ? target.row : target.col],
+      truncated: false,
+      mergedHeaderAdjusted,
+    };
+  }
+
+  // continuous
+  if (mapping.direction === "below") {
+    const minCol = header.range.start.col;
+    const maxCol = header.range.end.col;
+    const steps: number[] = [];
+    let truncated = false;
+
+    if (mapping.rangeType === "cellRange") {
+      if (typeof mapping.rangeValue !== "number" || !Number.isInteger(mapping.rangeValue)) {
+        throw new Error(`mapping \`${mapping.key}\`: expected numeric end row for cellRange below`);
+      }
+      const requestedEndRow = mapping.rangeValue - 1;
+      if (start >= grid.rowCount) {
+        return { ranges: [], steps: [], truncated: true, mergedHeaderAdjusted };
+      }
+      if (requestedEndRow >= grid.rowCount) {
+        truncated = true;
+      }
+      const clampedEndRow = Math.min(requestedEndRow, grid.rowCount - 1);
+      for (let r = start; r <= clampedEndRow; r += 1) {
+        if (skipHiddenRows && grid.hiddenRows.has(r)) {
+          continue;
+        }
+        steps.push(r);
+      }
+    } else if (mapping.rangeType === "limiter") {
+      if (typeof mapping.rangeValue !== "number" || !Number.isInteger(mapping.rangeValue)) {
+        throw new Error(`mapping \`${mapping.key}\`: expected positive integer for limiter`);
+      }
+      for (let r = start; r < grid.rowCount && steps.length < mapping.rangeValue; r += 1) {
+        if (skipHiddenRows && grid.hiddenRows.has(r)) {
+          continue;
+        }
+        steps.push(r);
+      }
+    } else if (mapping.rangeType === "untilBlank") {
+      for (let r = start; r < grid.rowCount; r += 1) {
+        if (skipHiddenRows && grid.hiddenRows.has(r)) {
+          continue;
+        }
+        if (isRowSpanBlank(grid, r, minCol, maxCol, trim)) {
+          break;
+        }
+        steps.push(r);
+      }
+    } else if (mapping.rangeType === "untilValue") {
+      if (typeof mapping.rangeValue !== "string") {
+        throw new Error(`mapping \`${mapping.key}\`: expected string for untilValue`);
+      }
+      const target = trim ? mapping.rangeValue.trim() : mapping.rangeValue;
+      for (let r = start; r < grid.rowCount; r += 1) {
+        if (skipHiddenRows && grid.hiddenRows.has(r)) {
+          continue;
+        }
+        if (rowSpanMatchesValue(grid, r, minCol, maxCol, target, trim)) {
+          break;
+        }
+        steps.push(r);
+      }
+    }
+
+    const firstStep = steps[0];
+    const lastStep = steps[steps.length - 1];
+    const ranges: CellRange[] =
+      firstStep !== undefined && lastStep !== undefined
+        ? [{ start: { row: firstStep, col: minCol }, end: { row: lastStep, col: maxCol } }]
+        : [];
+
+    return { ranges, steps, truncated, mergedHeaderAdjusted };
+  }
+
+  if (mapping.direction === "right") {
+    const minRow = header.range.start.row;
+    const maxRow = header.range.end.row;
+    const steps: number[] = [];
+    let truncated = false;
+
+    if (mapping.rangeType === "cellRange") {
+      if (typeof mapping.rangeValue !== "string") {
+        throw new Error(`mapping \`${mapping.key}\`: expected column letters for cellRange right`);
+      }
+      const requestedEndCol = colLettersToIndex(mapping.rangeValue);
+      if (requestedEndCol === null) {
+        throw new Error(
+          `mapping \`${mapping.key}\`: invalid column letters "${mapping.rangeValue}"`,
+        );
+      }
+      if (start >= grid.colCount) {
+        return { ranges: [], steps: [], truncated: true, mergedHeaderAdjusted };
+      }
+      if (requestedEndCol >= grid.colCount) {
+        truncated = true;
+      }
+      const clampedEndCol = Math.min(requestedEndCol, grid.colCount - 1);
+      for (let c = start; c <= clampedEndCol; c += 1) {
+        steps.push(c);
+      }
+    } else if (mapping.rangeType === "limiter") {
+      if (typeof mapping.rangeValue !== "number" || !Number.isInteger(mapping.rangeValue)) {
+        throw new Error(`mapping \`${mapping.key}\`: expected positive integer for limiter`);
+      }
+      const endCol = Math.min(start + mapping.rangeValue - 1, grid.colCount - 1);
+      for (let c = start; c <= endCol; c += 1) {
+        steps.push(c);
+      }
+    } else if (mapping.rangeType === "untilBlank") {
+      for (let c = start; c < grid.colCount; c += 1) {
+        if (isColSpanBlank(grid, c, minRow, maxRow, trim)) {
+          break;
+        }
+        steps.push(c);
+      }
+    } else if (mapping.rangeType === "untilValue") {
+      if (typeof mapping.rangeValue !== "string") {
+        throw new Error(`mapping \`${mapping.key}\`: expected string for untilValue`);
+      }
+      const target = trim ? mapping.rangeValue.trim() : mapping.rangeValue;
+      for (let c = start; c < grid.colCount; c += 1) {
+        if (colSpanMatchesValue(grid, c, minRow, maxRow, target, trim)) {
+          break;
+        }
+        steps.push(c);
+      }
+    }
+
+    const firstStep = steps[0];
+    const lastStep = steps[steps.length - 1];
+    const ranges: CellRange[] =
+      firstStep !== undefined && lastStep !== undefined
+        ? [{ start: { row: minRow, col: firstStep }, end: { row: maxRow, col: lastStep } }]
+        : [];
+
+    return { ranges, steps, truncated, mergedHeaderAdjusted };
+  }
+
+  // direction === "left"
+  const minRow = header.range.start.row;
+  const maxRow = header.range.end.row;
+  const steps: number[] = [];
+  let truncated = false;
+
+  if (mapping.rangeType === "cellRange") {
+    if (typeof mapping.rangeValue !== "string") {
+      throw new Error(`mapping \`${mapping.key}\`: expected column letters for cellRange left`);
+    }
+    const requestedEndCol = colLettersToIndex(mapping.rangeValue);
+    if (requestedEndCol === null) {
+      throw new Error(`mapping \`${mapping.key}\`: invalid column letters "${mapping.rangeValue}"`);
+    }
+    if (start < 0 || grid.colCount === 0) {
+      return { ranges: [], steps: [], truncated: true, mergedHeaderAdjusted };
+    }
+    if (start >= grid.colCount) {
+      truncated = true;
+    }
+    const effectiveStart = Math.min(start, grid.colCount - 1);
+    for (let c = effectiveStart; c >= requestedEndCol; c -= 1) {
+      steps.push(c);
+    }
+  } else if (mapping.rangeType === "limiter") {
+    if (typeof mapping.rangeValue !== "number" || !Number.isInteger(mapping.rangeValue)) {
+      throw new Error(`mapping \`${mapping.key}\`: expected positive integer for limiter`);
+    }
+    if (start >= 0 && grid.colCount > 0) {
+      const effectiveStart = Math.min(start, grid.colCount - 1);
+      const endCol = Math.max(0, effectiveStart - mapping.rangeValue + 1);
+      for (let c = effectiveStart; c >= endCol; c -= 1) {
+        steps.push(c);
+      }
+    }
+  } else if (mapping.rangeType === "untilBlank") {
+    if (start >= 0 && start < grid.colCount) {
+      for (let c = start; c >= 0; c -= 1) {
+        if (isColSpanBlank(grid, c, minRow, maxRow, trim)) {
+          break;
+        }
+        steps.push(c);
+      }
+    }
+  } else if (mapping.rangeType === "untilValue") {
+    if (typeof mapping.rangeValue !== "string") {
+      throw new Error(`mapping \`${mapping.key}\`: expected string for untilValue`);
+    }
+    if (start >= 0 && grid.colCount > 0) {
+      const target = trim ? mapping.rangeValue.trim() : mapping.rangeValue;
+      const effectiveStart = Math.min(start, grid.colCount - 1);
+      for (let c = effectiveStart; c >= 0; c -= 1) {
+        if (colSpanMatchesValue(grid, c, minRow, maxRow, target, trim)) {
+          break;
+        }
+        steps.push(c);
+      }
+    }
+  }
+
+  const firstStep = steps[0];
+  const lastStep = steps[steps.length - 1];
+  const ranges: CellRange[] =
+    firstStep !== undefined && lastStep !== undefined
+      ? [{ start: { row: minRow, col: lastStep }, end: { row: maxRow, col: firstStep } }]
+      : [];
+
+  return { ranges, steps, truncated, mergedHeaderAdjusted };
+}

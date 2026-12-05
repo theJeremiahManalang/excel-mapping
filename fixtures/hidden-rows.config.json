@@ -1,0 +1,18 @@
+{
+  "specVersion": 1,
+  "sheet": null,
+  "mappings": [
+    {
+      "key": "records",
+      "direction": "below",
+      "occurrence": "continuous",
+      "header": {
+        "start": "A1",
+        "end": "B1"
+      },
+      "rangeType": "untilBlank",
+      "rangeValue": null,
+      "expectedHeaderText": ["ID", "Name"]
+    }
+  ]
+}

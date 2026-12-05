@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "SKU": "W-001",
+      "Description": "Widget A",
+      "Qty": "10",
+      "Price": "25"
+    },
+    {
+      "SKU": "W-002",
+      "Description": "Widget B",
+      "Qty": "5",
+      "Price": "40"
+    },
+    {
+      "SKU": "W-003",
+      "Description": "Widget C",
+      "Qty": "2",
+      "Price": "100"
+    }
+  ]
+}
