@@ -407,5 +407,46 @@ describe("resolveRanges & resolveDataRange", () => {
       expect(leftRes.mergedHeaderAdjusted).toBe(true);
       expect(toA1List(leftRes.ranges)).toEqual(["A1"]);
     });
+
+    it("splits data ranges around skipped hidden rows when skipHiddenRows is true", () => {
+      const grid = createGridFromArray(
+        [
+          ["Item", "Qty"], // row 1 (idx 0)
+          ["Bolt", 10], // row 2 (idx 1)
+          ["Hidden1", 99], // row 3 (idx 2) - hidden
+          ["Nut", 20], // row 4 (idx 3)
+          ["Washer", 30], // row 5 (idx 4)
+        ],
+        { hiddenRows: [2] },
+      );
+
+      const belowRule: MappingRule = {
+        key: "parts",
+        direction: "below",
+        occurrence: "continuous",
+        header: { start: "A1", end: "B1" },
+        rangeType: "untilBlank",
+        rangeValue: null,
+      };
+
+      const withHidden = resolveDataRange(grid, belowRule, { skipHiddenRows: false });
+      expect(toA1List(withHidden.ranges)).toEqual(["A2:B5"]);
+      expect(withHidden.steps).toEqual([1, 2, 3, 4]);
+
+      const skipped = resolveDataRange(grid, belowRule, { skipHiddenRows: true });
+      expect(toA1List(skipped.ranges)).toEqual(["A2:B2", "A4:B5"]);
+      expect(skipped.steps).toEqual([1, 3, 4]);
+
+      const rightRule: MappingRule = {
+        key: "series",
+        direction: "right",
+        occurrence: "continuous",
+        header: { start: "A1", end: "A5" },
+        rangeType: "untilBlank",
+        rangeValue: null,
+      };
+      const rightSkipped = resolveDataRange(grid, rightRule, { skipHiddenRows: true });
+      expect(toA1List(rightSkipped.ranges)).toEqual(["B1:B2", "B4:B5"]);
+    });
   });
 });

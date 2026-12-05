@@ -114,6 +114,55 @@ function colSpanMatchesValue(
   return false;
 }
 
+function buildContiguousRowRanges(
+  rows: readonly number[],
+  minCol: number,
+  maxCol: number,
+): CellRange[] {
+  if (rows.length === 0) {
+    return [];
+  }
+  const ranges: CellRange[] = [];
+  let runStart = rows[0]!;
+  let runEnd = runStart;
+
+  for (let i = 1; i < rows.length; i += 1) {
+    const row = rows[i]!;
+    if (row === runEnd + 1) {
+      runEnd = row;
+    } else {
+      ranges.push({
+        start: { row: runStart, col: minCol },
+        end: { row: runEnd, col: maxCol },
+      });
+      runStart = row;
+      runEnd = row;
+    }
+  }
+
+  ranges.push({
+    start: { row: runStart, col: minCol },
+    end: { row: runEnd, col: maxCol },
+  });
+  return ranges;
+}
+
+function getVisibleRowsInSpan(
+  grid: Grid,
+  minRow: number,
+  maxRow: number,
+  skipHiddenRows: boolean,
+): number[] {
+  const rows: number[] = [];
+  for (let r = minRow; r <= maxRow; r += 1) {
+    if (skipHiddenRows && grid.hiddenRows.has(r)) {
+      continue;
+    }
+    rows.push(r);
+  }
+  return rows;
+}
+
 /**
  * Resolves the data range(s) and ordered step indices for a validated mapping rule on a Grid.
  */
@@ -221,12 +270,7 @@ export function resolveDataRange(
       }
     }
 
-    const firstStep = steps[0];
-    const lastStep = steps[steps.length - 1];
-    const ranges: CellRange[] =
-      firstStep !== undefined && lastStep !== undefined
-        ? [{ start: { row: firstStep, col: minCol }, end: { row: lastStep, col: maxCol } }]
-        : [];
+    const ranges = buildContiguousRowRanges(steps, minCol, maxCol);
 
     return { ranges, steps, truncated, mergedHeaderAdjusted };
   }
@@ -289,7 +333,11 @@ export function resolveDataRange(
     const lastStep = steps[steps.length - 1];
     const ranges: CellRange[] =
       firstStep !== undefined && lastStep !== undefined
-        ? [{ start: { row: minRow, col: firstStep }, end: { row: maxRow, col: lastStep } }]
+        ? buildContiguousRowRanges(
+            getVisibleRowsInSpan(grid, minRow, maxRow, skipHiddenRows),
+            firstStep,
+            lastStep,
+          )
         : [];
 
     return { ranges, steps, truncated, mergedHeaderAdjusted };
@@ -359,7 +407,11 @@ export function resolveDataRange(
   const lastStep = steps[steps.length - 1];
   const ranges: CellRange[] =
     firstStep !== undefined && lastStep !== undefined
-      ? [{ start: { row: minRow, col: lastStep }, end: { row: maxRow, col: firstStep } }]
+      ? buildContiguousRowRanges(
+          getVisibleRowsInSpan(grid, minRow, maxRow, skipHiddenRows),
+          lastStep,
+          firstStep,
+        )
       : [];
 
   return { ranges, steps, truncated, mergedHeaderAdjusted };
