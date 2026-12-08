@@ -1,23 +1,33 @@
 import type { SupportedSpecVersion } from "./version.js";
 
-export type Direction = "below" | "right" | "left";
+export type Direction = "above" | "below" | "right" | "left";
 
 export type Occurrence = "single" | "continuous";
 
-export type RangeType = "cellRange" | "limiter" | "untilValue" | "untilBlank";
+export type SingleRangeType = "top" | "bottom";
+
+export type ContinuousRangeType = "cellRange" | "limiter" | "untilValue" | "untilBlank";
+
+export type RangeType = SingleRangeType | ContinuousRangeType;
 
 export interface HeaderRange {
   readonly start: string;
   readonly end: string;
 }
 
+export interface ColumnField {
+  readonly key: string;
+  readonly labels: readonly string[];
+}
+
 export interface MappingRule {
   readonly key: string;
   readonly direction: Direction;
   readonly occurrence: Occurrence;
-  readonly header: HeaderRange;
+  readonly header: HeaderRange | null;
   readonly rangeType: RangeType | null;
   readonly rangeValue: string | number | null;
+  readonly columns?: readonly ColumnField[] | null | undefined;
   readonly expectedHeaderText?: readonly string[] | null | undefined;
 }
 

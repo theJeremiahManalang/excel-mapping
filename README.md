@@ -1,16 +1,29 @@
 # `excel-mapping`
 
-Declarative Excel & CSV data-extraction library for **Node.js** and the **browser**.
+Extract clean, structured JSON from messy, real-world Excel (`.xlsx`, `.xls`, `.ods`) and CSV layouts — like invoices, financial reports, and horizontal KPI matrices — using reusable **declarative JSON mapping configs** instead of brittle cell-loop code. Runs in **Node.js**, **the browser**, and **any language via the built-in CLI**.
 
-Describe where data lives in a spreadsheet (header range, direction, occurrence, stopping rule) in a portable JSON config, and extract structured JSON with built-in layout drift detection, safety limits, and zero runtime network calls.
+> **Don't write mapping JSON by hand!**
+> Use **[Excel Map Studio](https://excel-map-studio.vercel.app)** to visually click & drag cells on your spreadsheet, preview extracted JSON live, and export a validated `.mapping.json` config. *(Runs 100% locally in your browser — your files are never uploaded.)*
+
+## How It Works
+
+1. **Map visually** — Open [Excel Map Studio](https://excel-map-studio.vercel.app), drop in a sample `.xlsx` / `.csv`, click or drag header cells, and verify the live JSON preview.
+2. **Export the config** — Download your declarative `*.mapping.json` (`specVersion: 1`). *(You can also write or edit this JSON manually.)*
+3. **Extract anywhere** — Run that config in **Node.js** (`excel-mapping/node`), **the browser** (`excel-mapping`), or **any language via CLI** (`npx excel-mapping extract`).
 
 ## Features
 
 - **Purely declarative JSON config (`specVersion: 1`)** — pass inline, store anywhere, validate with Zod or Draft 2020-12 JSON Schema.
 - **Browser + Node portable** — the main entry accepts `ArrayBuffer | Uint8Array` with zero `fs`, `Buffer`, or DOM dependencies; Node path helpers live in `excel-mapping/node`.
 - **Swappable parser adapter** — SheetJS `0.20.3` (official CDN tarball) is isolated behind `WorkbookAdapter`. Formulas are never evaluated (cached values only).
-- **Designer-ready primitives** — `parseWorkbook`, `resolveRanges`, `extractFromGrid`, `suggestKey`, and `validateConfig` live in the library so UI tools never reimplement extraction logic.
+- **Designer-ready primitives** — `parseWorkbook`, `resolveRanges`, `extractFromGrid`, `extractHeaderColumns`, `suggestKey`, and `validateConfig` live in the library so UI tools never reimplement extraction logic.
 - **Safe for untrusted uploads** — upfront `maxFileBytes`, `maxRows`, and `maxCells` limits throw `LimitExceededError`.
+
+## Where You Can Use It
+
+- **JavaScript & TypeScript** — Import directly in Node.js (20+), browsers (React, Next.js, Vue, etc.), Bun, or Deno.
+- **Other languages (Python, Go, Java, C#, PHP, etc.)** — Run the built-in CLI (`npx excel-mapping extract ...`) and read the JSON output (requires Node.js 20+).
+- **Mapping config files (`*.mapping.json`)** — Plain JSON, so you can store and share them anywhere.
 
 ---
 
@@ -119,6 +132,7 @@ console.log(mappingConfigJsonSchema);
 | Warning Code           | Meaning                                                                                      |
 | ---------------------- | -------------------------------------------------------------------------------------------- |
 | `HEADER_MISMATCH`      | Sheet header text drifted from `expectedHeaderText` (`details.expected` vs `details.found`). |
+| `HEADER_NOT_FOUND`     | `single` dynamic search (`top` / `bottom`) found no cell matching `rangeValue`.              |
 | `RANGE_TRUNCATED`      | Configured `cellRange` or `single` target extended past sheet bounds.                        |
 | `EMPTY_RESULT`         | Target single cell is blank or continuous mapping extracted 0 records.                       |
 | `MERGED_CELL_ADJUSTED` | Data start shifted past a merged header region.                                              |

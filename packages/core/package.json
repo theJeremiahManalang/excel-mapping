@@ -1,17 +1,19 @@
 {
-  "name": "excel-mapping",
-  "version": "0.1.0-alpha.0",
-  "description": "Declarative Excel data-extraction library for Node and the browser.",
+  "name": "@jeremiahmanalang/excel-mapping",
+  "version": "0.1.0",
+  "description": "Turn messy non-tabular Excel spreadsheets into structured JSON.",
+  "homepage": "https://excel-map-studio.vercel.app",
+  "author": "Jeremiah L. Manalang <engr.jeremiah.m@gmail.com>",
   "license": "MIT",
   "keywords": [
     "excel",
     "xlsx",
     "csv",
     "spreadsheet",
+    "excel-to-json",
+    "data-extraction",
     "mapping",
-    "extraction",
-    "declarative",
-    "json"
+    "declarative"
   ],
   "type": "module",
   "sideEffects": false,

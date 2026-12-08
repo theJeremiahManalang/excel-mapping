@@ -7,16 +7,44 @@ const A1RefSchema = z.string().refine((value) => parseA1Ref(value) !== null, {
   error: "Must be a valid uppercase A1 cell reference (e.g. A5, AA10)",
 });
 
-export const DirectionSchema = z.enum(["below", "right", "left"]);
+export const DirectionSchema = z.enum(["above", "below", "right", "left"]);
 
 export const OccurrenceSchema = z.enum(["single", "continuous"]);
 
-export const RangeTypeSchema = z.enum(["cellRange", "limiter", "untilValue", "untilBlank"]);
+export const SingleRangeTypeSchema = z.enum(["top", "bottom"]);
+
+export const ContinuousRangeTypeSchema = z.enum([
+  "cellRange",
+  "limiter",
+  "untilValue",
+  "untilBlank",
+]);
+
+export const RangeTypeSchema = z.enum([
+  "top",
+  "bottom",
+  "cellRange",
+  "limiter",
+  "untilValue",
+  "untilBlank",
+]);
 
 export const HeaderRangeSchema = z
   .object({
     start: A1RefSchema,
     end: A1RefSchema,
+  })
+  .strict();
+
+export const ColumnFieldSchema = z
+  .object({
+    key: z
+      .string()
+      .regex(
+        KEY_PATTERN,
+        "Column key must be non-empty lowercase snake_case (letters, digits, and single underscores)",
+      ),
+    labels: z.array(z.string()),
   })
   .strict();
 
@@ -30,46 +58,100 @@ export const MappingRuleSchema = z
       ),
     direction: DirectionSchema,
     occurrence: OccurrenceSchema,
-    header: HeaderRangeSchema,
+    header: HeaderRangeSchema.nullable(),
     rangeType: RangeTypeSchema.nullable(),
     rangeValue: z.union([z.string(), z.number()]).nullable(),
+    columns: z.array(ColumnFieldSchema).nullable().optional(),
     expectedHeaderText: z.array(z.string()).nullable().optional(),
   })
   .strict()
   .superRefine((rule, ctx) => {
     const label = `mapping \`${rule.key}\``;
-    const start = parseA1Ref(rule.header.start);
-    const end = parseA1Ref(rule.header.end);
+    const start = rule.header !== null ? parseA1Ref(rule.header.start) : null;
+    const end = rule.header !== null ? parseA1Ref(rule.header.end) : null;
 
-    if (start === null || end === null) {
+    if (rule.header !== null && (start === null || end === null)) {
       return;
     }
 
     if (rule.occurrence === "single") {
-      if (rule.header.start !== rule.header.end) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["header"],
-          message: `${label}: header start and end must be equal for occurrence \`single\``,
-        });
-      }
-      if (rule.rangeType !== null) {
+      const isSearchMode = rule.rangeType === "top" || rule.rangeType === "bottom";
+
+      if (rule.rangeType === null) {
+        if (rule.header === null) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["header"],
+            message: `${label}: header is required for occurrence \`single\` when rangeType is null`,
+          });
+        } else if (rule.header.start !== rule.header.end) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["header"],
+            message: `${label}: header start and end must be equal for occurrence \`single\``,
+          });
+        }
+        if (rule.rangeValue !== null) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["rangeValue"],
+            message: `${label}: rangeValue must be null for occurrence \`single\` when rangeType is null`,
+          });
+        }
+      } else if (isSearchMode) {
+        if (rule.header !== null) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["header"],
+            message: `${label}: header must be null for occurrence \`single\` with rangeType \`${rule.rangeType}\``,
+          });
+        }
+        if (typeof rule.rangeValue !== "string" || rule.rangeValue.trim().length === 0) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["rangeValue"],
+            message: `${label}: rangeValue must be a non-empty search string for occurrence \`single\` with rangeType \`${rule.rangeType}\``,
+          });
+        }
+      } else {
         ctx.addIssue({
           code: "custom",
           path: ["rangeType"],
-          message: `${label}: rangeType must be null for occurrence \`single\``,
+          message: `${label}: rangeType must be null, \`top\`, or \`bottom\` for occurrence \`single\``,
         });
+        if (rule.rangeValue !== null) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["rangeValue"],
+            message: `${label}: rangeValue is not valid with rangeType \`${rule.rangeType}\` for occurrence \`single\``,
+          });
+        }
       }
-      if (rule.rangeValue !== null) {
+
+      if (rule.columns !== undefined && rule.columns !== null) {
         ctx.addIssue({
           code: "custom",
-          path: ["rangeValue"],
-          message: `${label}: rangeValue must be null for occurrence \`single\``,
+          path: ["columns"],
+          message: `${label}: columns must be null or omitted for occurrence \`single\``,
         });
       }
     } else {
       // continuous
-      if (rule.direction === "below") {
+      if (rule.direction === "above") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["direction"],
+          message: `${label}: direction \`above\` is only supported for occurrence \`single\``,
+        });
+      }
+
+      if (rule.header === null || start === null || end === null) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["header"],
+          message: `${label}: header is required for occurrence \`continuous\``,
+        });
+      } else if (rule.direction === "below") {
         if (start.row !== end.row) {
           ctx.addIssue({
             code: "custom",
@@ -83,8 +165,7 @@ export const MappingRuleSchema = z
             message: `${label}: header start column must be before or equal to end column for direction \`below\``,
           });
         }
-      } else {
-        // left or right
+      } else if (rule.direction === "left" || rule.direction === "right") {
         if (start.col !== end.col) {
           ctx.addIssue({
             code: "custom",
@@ -100,14 +181,14 @@ export const MappingRuleSchema = z
         }
       }
 
-      if (rule.rangeType === null) {
+      if (rule.rangeType === null || rule.rangeType === "top" || rule.rangeType === "bottom") {
         ctx.addIssue({
           code: "custom",
           path: ["rangeType"],
-          message: `${label}: rangeType is required for occurrence \`continuous\``,
+          message: `${label}: rangeType must be one of \`cellRange\`, \`limiter\`, \`untilValue\`, or \`untilBlank\` for occurrence \`continuous\``,
         });
       } else if (rule.rangeType === "cellRange") {
-        if (rule.direction === "below") {
+        if (start !== null && rule.direction === "below") {
           if (
             typeof rule.rangeValue !== "number" ||
             !Number.isInteger(rule.rangeValue) ||
@@ -126,7 +207,7 @@ export const MappingRuleSchema = z
               message: `${label}: rangeValue row (${String(rule.rangeValue)}) must be greater than header row (${String(start.row)}) for direction \`below\``,
             });
           }
-        } else {
+        } else if (start !== null && (rule.direction === "right" || rule.direction === "left")) {
           if (typeof rule.rangeValue !== "string") {
             ctx.addIssue({
               code: "custom",
@@ -186,14 +267,38 @@ export const MappingRuleSchema = z
           });
         }
       }
+
+      if (rule.columns !== undefined && rule.columns !== null) {
+        const seenColKeys = new Map<string, number>();
+        for (let i = 0; i < rule.columns.length; i += 1) {
+          const col = rule.columns[i];
+          if (!col) continue;
+          const firstIndex = seenColKeys.get(col.key);
+          if (firstIndex !== undefined) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["columns", i, "key"],
+              message: `${label}: duplicate column key \`${col.key}\` (already used at columns[${String(firstIndex)}])`,
+            });
+          } else {
+            seenColKeys.set(col.key, i);
+          }
+        }
+      }
     }
 
     // Validate expectedHeaderText length matches header span when header alignment is valid
     if (rule.expectedHeaderText !== undefined && rule.expectedHeaderText !== null) {
       let expectedLength: number | null = null;
-      if (rule.occurrence === "single" && start.col === end.col && start.row === end.row) {
-        expectedLength = 1;
-      } else if (rule.occurrence === "continuous") {
+      if (rule.occurrence === "single") {
+        if (
+          rule.rangeType === "top" ||
+          rule.rangeType === "bottom" ||
+          (start !== null && end !== null && start.col === end.col && start.row === end.row)
+        ) {
+          expectedLength = 1;
+        }
+      } else if (start !== null && end !== null) {
         if (rule.direction === "below" && start.row === end.row && start.col <= end.col) {
           expectedLength = end.col - start.col + 1;
         } else if (

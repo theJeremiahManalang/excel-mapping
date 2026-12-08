@@ -26,6 +26,8 @@ Extract options:
   --skip-hidden          Skip hidden rows
   --strict               Fail with exit code 1 if any warning is emitted
   --pretty               Pretty-print JSON output (default: compact)
+
+Design & test mapping configs visually: https://excel-map-studio.vercel.app
 `;
 
 export interface CliIo {

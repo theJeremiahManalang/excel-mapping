@@ -10,8 +10,11 @@ export { KEY_PATTERN, suggestKey, isValidKey } from "./suggestKey.js";
 export {
   DirectionSchema,
   OccurrenceSchema,
+  SingleRangeTypeSchema,
+  ContinuousRangeTypeSchema,
   RangeTypeSchema,
   HeaderRangeSchema,
+  ColumnFieldSchema,
   MappingRuleSchema,
   SheetSelectorSchema,
   MappingConfigSchema,
@@ -24,8 +27,11 @@ export { validateConfig } from "./validate.js";
 export type {
   Direction,
   Occurrence,
+  SingleRangeType,
+  ContinuousRangeType,
   RangeType,
   HeaderRange,
+  ColumnField,
   MappingRule,
   MappingConfig,
   ValidationIssue,

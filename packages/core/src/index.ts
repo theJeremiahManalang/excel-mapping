@@ -16,8 +16,11 @@ export {
   isValidKey,
   DirectionSchema,
   OccurrenceSchema,
+  SingleRangeTypeSchema,
+  ContinuousRangeTypeSchema,
   RangeTypeSchema,
   HeaderRangeSchema,
+  ColumnFieldSchema,
   MappingRuleSchema,
   SheetSelectorSchema,
   MappingConfigSchema,
@@ -30,8 +33,11 @@ export type {
   SupportedSpecVersion,
   Direction,
   Occurrence,
+  SingleRangeType,
+  ContinuousRangeType,
   RangeType,
   HeaderRange,
+  ColumnField,
   MappingRule,
   MappingConfig,
   ValidationIssue,
@@ -90,7 +96,7 @@ export type {
   ParseWorkbookOptions,
 } from "./adapters/index.js";
 
-export { extract, extractFromGrid } from "./extract/index.js";
+export { extract, extractFromGrid, extractHeaderColumns } from "./extract/index.js";
 
 export type {
   WarningCode,

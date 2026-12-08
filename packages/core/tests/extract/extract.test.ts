@@ -6,6 +6,7 @@ import {
   createGridFromArray,
   extract,
   extractFromGrid,
+  extractHeaderColumns,
   type MappingConfig,
 } from "../../src/index.js";
 
@@ -274,5 +275,187 @@ describe("extractFromGrid & extract edge cases", () => {
       { Item: "Row 3" },
       { Item: "Row 4" },
     ]);
+  });
+
+  it("extracts single occurrence with direction `above` and top/bottom dynamic search", () => {
+    const grid = createGridFromArray([
+      ["Summary", "500", null],
+      ["Total", "100", null],
+      ["Item 1", "40", null],
+      ["Item 2", "60", null],
+      ["Approved By", "999", null],
+      ["  total  ", "250", null],
+    ]);
+
+    const config: MappingConfig = {
+      specVersion: 1,
+      mappings: [
+        {
+          key: "first_total",
+          direction: "right",
+          occurrence: "single",
+          header: null,
+          rangeType: "top",
+          rangeValue: "TOTAL",
+        },
+        {
+          key: "last_total",
+          direction: "right",
+          occurrence: "single",
+          header: null,
+          rangeType: "bottom",
+          rangeValue: "Total",
+        },
+        {
+          key: "above_last_total",
+          direction: "above",
+          occurrence: "single",
+          header: null,
+          rangeType: "bottom",
+          rangeValue: "total",
+        },
+        {
+          key: "above_fixed",
+          direction: "above",
+          occurrence: "single",
+          header: { start: "B2", end: "B2" },
+          rangeType: null,
+          rangeValue: null,
+        },
+      ],
+    };
+
+    const result = extractFromGrid(grid, config);
+    expect(result.warnings).toEqual([]);
+    expect(result.fields).toEqual({
+      first_total: "100",
+      last_total: "250",
+      above_last_total: "Approved By",
+      above_fixed: "500",
+    });
+  });
+
+  it("emits HEADER_NOT_FOUND warning when single top/bottom search finds no match", () => {
+    const grid = createGridFromArray([
+      ["Invoice No:", "INV-1"],
+      ["Amount:", "100"],
+    ]);
+
+    const config: MappingConfig = {
+      specVersion: 1,
+      mappings: [
+        {
+          key: "missing_total",
+          direction: "right",
+          occurrence: "single",
+          header: null,
+          rangeType: "bottom",
+          rangeValue: "Grand Total:",
+        },
+      ],
+    };
+
+    const result = extractFromGrid(grid, config);
+    expect(result.fields["missing_total"]).toBeNull();
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]?.code).toBe("HEADER_NOT_FOUND");
+    expect(result.warnings[0]?.mappingKey).toBe("missing_total");
+
+    expect(() => extractFromGrid(grid, config, { strict: true })).toThrow(StrictModeError);
+  });
+
+  it("extractHeaderColumns skips merged-hidden cells and applies snake_case + fallbacks", () => {
+    const belowGrid = createGridFromArray(
+      [
+        ["Item Code", "Description", null, "", "Qty"],
+        ["SKU-1", "Widget", null, "Note", 5],
+      ],
+      { merges: ["B1:C1"] },
+    );
+
+    expect(extractHeaderColumns(belowGrid, { start: "A1", end: "E1" }, "below")).toEqual([
+      { key: "item_code", labels: ["Item Code"] },
+      { key: "description", labels: ["Description"] },
+      { key: "d", labels: [] },
+      { key: "qty", labels: ["Qty"] },
+    ]);
+
+    const rightGrid = createGridFromArray(
+      [
+        ["Revenue ($k)", 100],
+        [null, 200],
+        ["", 300],
+      ],
+      { merges: ["A1:A2"] },
+    );
+
+    expect(extractHeaderColumns(rightGrid, { start: "A1", end: "A3" }, "right")).toEqual([
+      { key: "revenue_k", labels: ["Revenue ($k)"] },
+      { key: "row_3", labels: [] },
+    ]);
+  });
+
+  it("skips merged-hidden header cells in continuous extraction even without columns", () => {
+    const grid = createGridFromArray(
+      [
+        ["SKU", "Item Name", null, "Qty"],
+        ["A-1", "Bolt", null, 10],
+      ],
+      { merges: ["B1:C1", "B2:C2"] },
+    );
+
+    const config: MappingConfig = {
+      specVersion: 1,
+      mappings: [
+        {
+          key: "items",
+          direction: "below",
+          occurrence: "continuous",
+          header: { start: "A1", end: "D1" },
+          rangeType: "untilBlank",
+          rangeValue: null,
+        },
+      ],
+    };
+
+    const res = extractFromGrid(grid, config);
+    expect(res.warnings).toEqual([]);
+    expect(res.fields["items"]).toEqual([{ SKU: "A-1", "Item Name": "Bolt", Qty: "10" }]);
+  });
+
+  it("maps continuous records via custom columns with alias labels and emits HEADER_MISMATCH for missing labels", () => {
+    const grid = createGridFromArray([
+      ["BARCODE", "Unit Price", "Notes"],
+      ["BC-001", "12.50", "Rush"],
+      ["BC-002", "8.00", "Standard"],
+    ]);
+
+    const config: MappingConfig = {
+      specVersion: 1,
+      mappings: [
+        {
+          key: "products",
+          direction: "below",
+          occurrence: "continuous",
+          header: { start: "A1", end: "C1" },
+          rangeType: "untilBlank",
+          rangeValue: null,
+          columns: [
+            { key: "item_code", labels: ["ITEM CODE", "barcode"] },
+            { key: "price", labels: ["Unit Price"] },
+            { key: "missing_col", labels: ["NON_EXISTENT"] },
+          ],
+        },
+      ],
+    };
+
+    const res = extractFromGrid(grid, config);
+    expect(res.fields["products"]).toEqual([
+      { item_code: "BC-001", price: "12.50", missing_col: null },
+      { item_code: "BC-002", price: "8.00", missing_col: null },
+    ]);
+    expect(res.warnings).toHaveLength(1);
+    expect(res.warnings[0]?.code).toBe("HEADER_MISMATCH");
+    expect(res.warnings[0]?.details?.["columnKey"]).toBe("missing_col");
   });
 });

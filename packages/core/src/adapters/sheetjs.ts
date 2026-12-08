@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { LimitExceededError, UnsupportedFileError } from "../errors.js";
+import { parseCellAddress } from "../grid/a1.js";
 import { createGrid } from "../grid/grid.js";
 import type { CellData, CellRange, CellValue, Grid } from "../grid/types.js";
 import type { ParsedWorkbook, ResolvedParseLimits, WorkbookAdapter } from "./types.js";
@@ -96,15 +97,54 @@ function convertCell(cell: XLSX.CellObject | undefined): CellData {
   return { raw, formatted };
 }
 
+function isCellDataPopulated(cell: CellData): boolean {
+  if (cell.raw !== null) {
+    if (typeof cell.raw === "string") {
+      return cell.raw.trim().length > 0 || (cell.formatted !== null && cell.formatted.trim().length > 0);
+    }
+    return true;
+  }
+  return cell.formatted !== null && cell.formatted.trim().length > 0;
+}
+
 function sheetToGrid(sheet: XLSX.WorkSheet, limits: ResolvedParseLimits): Grid {
-  const ref = sheet["!ref"];
-  if (!ref) {
+  let maxRow = -1;
+  let maxCol = -1;
+
+  // Scan populated cell keys to compute true bounds, trimming trailing empty rows/columns
+  for (const key of Object.keys(sheet)) {
+    if (key.startsWith("!")) {
+      continue;
+    }
+    const addr = parseCellAddress(key);
+    if (addr === null) {
+      continue;
+    }
+    const cellData = convertCell(sheet[key] as XLSX.CellObject | undefined);
+    if (isCellDataPopulated(cellData)) {
+      if (addr.row > maxRow) maxRow = addr.row;
+      if (addr.col > maxCol) maxCol = addr.col;
+    }
+  }
+
+  // Expand bounds to cover populated merged regions
+  const rawMerges = sheet["!merges"] ?? [];
+  for (const m of rawMerges) {
+    const anchorAddr = XLSX.utils.encode_cell(m.s);
+    const anchorData = convertCell(sheet[anchorAddr] as XLSX.CellObject | undefined);
+    if (isCellDataPopulated(anchorData)) {
+      if (m.e.r > maxRow) maxRow = m.e.r;
+      if (m.e.c > maxCol) maxCol = m.e.c;
+    }
+  }
+
+  if (maxRow < 0 || maxCol < 0) {
     return createGrid({ rows: [] });
   }
 
-  const range = XLSX.utils.decode_range(ref);
-  const rowCount = range.e.r + 1;
-  const colCount = range.e.c + 1;
+  // Keep A1 ({ r: 0, c: 0 }) as origin for 1-to-1 coordinate alignment and interior blanks
+  const rowCount = maxRow + 1;
+  const colCount = maxCol + 1;
 
   if (rowCount > limits.maxRows) {
     throw new LimitExceededError("maxRows", rowCount, limits.maxRows);
@@ -115,33 +155,40 @@ function sheetToGrid(sheet: XLSX.WorkSheet, limits: ResolvedParseLimits): Grid {
     throw new LimitExceededError("maxCells", totalCells, limits.maxCells);
   }
 
-  const merges: CellRange[] = (sheet["!merges"] ?? []).map((m) => ({
-    start: { row: m.s.r, col: m.s.c },
-    end: { row: m.e.r, col: m.e.c },
-  }));
+  // Clamp/drop empty merges outside trimmed bounds
+  const merges: CellRange[] = [];
+  for (const m of rawMerges) {
+    if (m.s.r > maxRow || m.s.c > maxCol) {
+      continue;
+    }
+    merges.push({
+      start: { row: m.s.r, col: m.s.c },
+      end: { row: Math.min(m.e.r, maxRow), col: Math.min(m.e.c, maxCol) },
+    });
+  }
 
   const hiddenRows: number[] = [];
   const rowInfos = sheet["!rows"];
   if (Array.isArray(rowInfos)) {
-    for (let r = 0; r < rowInfos.length; r += 1) {
+    for (let r = 0; r < Math.min(rowInfos.length, rowCount); r += 1) {
       if (rowInfos[r]?.hidden === true) {
         hiddenRows.push(r);
       }
     }
   }
 
-  const rows: CellData[][] = [];
+  const mutableRows: (readonly CellData[])[] = [];
   for (let r = 0; r < rowCount; r += 1) {
     const rowCells: CellData[] = [];
     for (let c = 0; c < colCount; c += 1) {
       const addr = XLSX.utils.encode_cell({ r, c });
       const cell = sheet[addr] as XLSX.CellObject | undefined;
-      rowCells.push(convertCell(cell));
+      rowCells.push(Object.freeze(convertCell(cell)));
     }
-    rows.push(rowCells);
+    mutableRows.push(Object.freeze(rowCells));
   }
 
-  return createGrid({ rows, merges, hiddenRows });
+  return createGrid({ rows: Object.freeze(mutableRows), merges: Object.freeze(merges), hiddenRows });
 }
 
 /**

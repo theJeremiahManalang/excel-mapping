@@ -6,7 +6,7 @@ export interface ResolveOptions {
 }
 
 export interface ResolvedHeader {
-  readonly range: CellRange;
+  readonly range: CellRange | null;
   readonly ranges: readonly CellRange[];
   readonly cells: readonly CellAddress[];
 }

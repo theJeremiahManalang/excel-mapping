@@ -1,5 +1,5 @@
 {
-  "name": "excel-mapping",
+  "name": "@jeremiahmanalang/excel-mapping",
   "private": true,
   "license": "MIT",
   "type": "module",

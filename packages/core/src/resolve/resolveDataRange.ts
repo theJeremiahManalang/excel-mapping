@@ -10,6 +10,20 @@ function computeStartCoordinate(
   headerRange: CellRange,
   headerCells: readonly CellAddress[],
 ): { start: number; mergedHeaderAdjusted: boolean } {
+  if (direction === "above") {
+    let minRow = headerRange.start.row;
+    for (const cell of headerCells) {
+      const merge = grid.getMergeAt(cell.row, cell.col);
+      if (merge !== null && merge.start.row < minRow) {
+        minRow = merge.start.row;
+      }
+    }
+    return {
+      start: minRow - 1,
+      mergedHeaderAdjusted: minRow < headerRange.start.row,
+    };
+  }
+
   if (direction === "below") {
     let maxRow = headerRange.end.row;
     for (const cell of headerCells) {
@@ -173,7 +187,15 @@ export function resolveDataRange(
 ): ResolvedDataRange {
   const trim = options?.trim ?? true;
   const skipHiddenRows = options?.skipHiddenRows ?? false;
-  const header = resolveHeaderRange(grid, mapping);
+  const header = resolveHeaderRange(grid, mapping, options);
+  if (header.range === null) {
+    return {
+      ranges: [],
+      steps: [],
+      truncated: false,
+      mergedHeaderAdjusted: false,
+    };
+  }
   const { start, mergedHeaderAdjusted } = computeStartCoordinate(
     grid,
     mapping.direction,
@@ -182,10 +204,10 @@ export function resolveDataRange(
   );
 
   if (mapping.occurrence === "single") {
-    const target: CellAddress =
-      mapping.direction === "below"
-        ? { row: start, col: header.range.start.col }
-        : { row: header.range.start.row, col: start };
+    const isVertical = mapping.direction === "below" || mapping.direction === "above";
+    const target: CellAddress = isVertical
+      ? { row: start, col: header.range.start.col }
+      : { row: header.range.start.row, col: start };
 
     if (
       target.row < 0 ||
@@ -203,7 +225,7 @@ export function resolveDataRange(
 
     return {
       ranges: [{ start: target, end: target }],
-      steps: [mapping.direction === "below" ? target.row : target.col],
+      steps: [isVertical ? target.row : target.col],
       truncated: false,
       mergedHeaderAdjusted,
     };

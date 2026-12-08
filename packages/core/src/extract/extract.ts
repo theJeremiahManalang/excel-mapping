@@ -1,10 +1,11 @@
 import { parseWorkbook } from "../adapters/parseWorkbook.js";
 import { InvalidConfigError, StrictModeError, UnsupportedFileError } from "../errors.js";
-import type { Grid, GridReadOptions } from "../grid/types.js";
+import type { CellAddress, Grid, GridReadOptions } from "../grid/types.js";
 import { resolveDataRange } from "../resolve/resolveDataRange.js";
 import { resolveHeaderRange } from "../resolve/resolveHeaderRange.js";
-import type { MappingConfig, MappingRule } from "../spec/types.js";
+import type { ColumnField, MappingConfig, MappingRule } from "../spec/types.js";
 import { validateConfig } from "../spec/validate.js";
+import { getVisibleContinuousHeaderCells } from "./columns.js";
 import type { ExtractFromGridOptions, ExtractOptions, ExtractResult, Warning } from "./types.js";
 
 function resolveSheetName(
@@ -105,14 +106,28 @@ function extractSingle(
   grid: Grid,
   mapping: MappingRule,
   readOptions: GridReadOptions,
+  skipHiddenRows: boolean,
   warnings: Warning[],
 ): unknown {
   const trim = readOptions.trim ?? true;
-  const header = resolveHeaderRange(grid, mapping);
+  const header = resolveHeaderRange(grid, mapping, { trim, skipHiddenRows });
+  if (header.range === null) {
+    warnings.push({
+      code: "HEADER_NOT_FOUND",
+      mappingKey: mapping.key,
+      message: `mapping \`${mapping.key}\`: search value "${String(mapping.rangeValue ?? "")}" was not found when scanning from ${String(mapping.rangeType)}`,
+      details: {
+        rangeType: mapping.rangeType,
+        searchValue: mapping.rangeValue,
+      },
+    });
+    return null;
+  }
+
   const headerTexts = header.cells.map((cell) => grid.getText(cell.row, cell.col, { trim }));
   checkHeaderDrift(mapping, headerTexts, trim, warnings);
 
-  const resolved = resolveDataRange(grid, mapping, { trim });
+  const resolved = resolveDataRange(grid, mapping, { trim, skipHiddenRows });
   if (resolved.mergedHeaderAdjusted) {
     warnings.push({
       code: "MERGED_CELL_ADJUSTED",
@@ -149,6 +164,68 @@ function extractSingle(
   return value;
 }
 
+function resolveColumnBindings(
+  mapping: MappingRule,
+  visibleCells: readonly CellAddress[],
+  visibleTexts: readonly string[],
+  columns: readonly ColumnField[],
+  warnings: Warning[],
+): readonly { readonly key: string; readonly cell: CellAddress | null }[] {
+  const usedCellIndices = new Set<number>();
+  const normalizedCellTexts = visibleTexts.map((t) => t.trim().toLowerCase());
+  const bindings: { readonly key: string; readonly cell: CellAddress | null }[] = [];
+
+  for (let colIdx = 0; colIdx < columns.length; colIdx += 1) {
+    const colDef = columns[colIdx];
+    if (!colDef) continue;
+
+    const normalizedLabels = colDef.labels
+      .map((l) => l.trim().toLowerCase())
+      .filter((l) => l.length > 0);
+
+    if (normalizedLabels.length === 0) {
+      const positionalCell =
+        !usedCellIndices.has(colIdx) && colIdx < visibleCells.length
+          ? (visibleCells[colIdx] ?? null)
+          : null;
+      if (positionalCell !== null) {
+        usedCellIndices.add(colIdx);
+      }
+      bindings.push({ key: colDef.key, cell: positionalCell });
+      continue;
+    }
+
+    let matchedIndex = -1;
+    for (let i = 0; i < normalizedCellTexts.length; i += 1) {
+      if (usedCellIndices.has(i)) continue;
+      const cellText = normalizedCellTexts[i];
+      if (cellText !== undefined && normalizedLabels.includes(cellText)) {
+        matchedIndex = i;
+        break;
+      }
+    }
+
+    if (matchedIndex >= 0) {
+      usedCellIndices.add(matchedIndex);
+      bindings.push({ key: colDef.key, cell: visibleCells[matchedIndex] ?? null });
+    } else {
+      warnings.push({
+        code: "HEADER_MISMATCH",
+        mappingKey: mapping.key,
+        message: `mapping \`${mapping.key}\`: column \`${colDef.key}\` expected header matching [${colDef.labels.join(", ")}] but found [${visibleTexts.join(", ")}]`,
+        details: {
+          columnKey: colDef.key,
+          expectedLabels: [...colDef.labels],
+          found: [...visibleTexts],
+        },
+      });
+      bindings.push({ key: colDef.key, cell: null });
+    }
+  }
+
+  return bindings;
+}
+
 function extractContinuous(
   grid: Grid,
   mapping: MappingRule,
@@ -157,7 +234,7 @@ function extractContinuous(
   warnings: Warning[],
 ): Record<string, unknown>[] {
   const trim = readOptions.trim ?? true;
-  const header = resolveHeaderRange(grid, mapping);
+  const header = resolveHeaderRange(grid, mapping, { trim, skipHiddenRows });
   const headerTexts = header.cells.map((cell) => grid.getText(cell.row, cell.col, { trim }));
   checkHeaderDrift(mapping, headerTexts, trim, warnings);
 
@@ -177,7 +254,20 @@ function extractContinuous(
     });
   }
 
-  const headerKeys = buildHeaderKeys(headerTexts);
+  const visibleCells = getVisibleContinuousHeaderCells(grid, header.cells, mapping.direction);
+  const visibleTexts = visibleCells.map((cell) => grid.getText(cell.row, cell.col, { trim }));
+
+  const bindings: readonly { readonly key: string; readonly cell: CellAddress | null }[] =
+    mapping.columns !== undefined && mapping.columns !== null
+      ? resolveColumnBindings(mapping, visibleCells, visibleTexts, mapping.columns, warnings)
+      : buildHeaderKeys(visibleTexts).flatMap((key, i) => {
+          const cell = visibleCells[i];
+          if (key === null || cell === undefined) {
+            return [];
+          }
+          return [{ key, cell }];
+        });
+
   const records: Record<string, unknown>[] = [];
 
   if (mapping.direction === "below") {
@@ -186,13 +276,12 @@ function extractContinuous(
         continue;
       }
       const record: Record<string, unknown> = {};
-      for (let i = 0; i < header.cells.length; i += 1) {
-        const key = headerKeys[i];
-        const headerCell = header.cells[i];
-        if (key === null || key === undefined || headerCell === undefined) {
-          continue;
-        }
-        setSafeProperty(record, key, grid.getValue(rowIndex, headerCell.col, readOptions));
+      for (const { key, cell } of bindings) {
+        setSafeProperty(
+          record,
+          key,
+          cell !== null ? grid.getValue(rowIndex, cell.col, readOptions) : null,
+        );
       }
       records.push(record);
     }
@@ -200,16 +289,15 @@ function extractContinuous(
     // right or left: each step is a column index in reading order
     for (const colIndex of resolved.steps) {
       const record: Record<string, unknown> = {};
-      for (let i = 0; i < header.cells.length; i += 1) {
-        const key = headerKeys[i];
-        const headerCell = header.cells[i];
-        if (key === null || key === undefined || headerCell === undefined) {
+      for (const { key, cell } of bindings) {
+        if (cell !== null && skipHiddenRows && grid.hiddenRows.has(cell.row)) {
           continue;
         }
-        if (skipHiddenRows && grid.hiddenRows.has(headerCell.row)) {
-          continue;
-        }
-        setSafeProperty(record, key, grid.getValue(headerCell.row, colIndex, readOptions));
+        setSafeProperty(
+          record,
+          key,
+          cell !== null ? grid.getValue(cell.row, colIndex, readOptions) : null,
+        );
       }
       records.push(record);
     }
@@ -241,7 +329,11 @@ function extractFromValidatedGrid(
 
   for (const mapping of validConfig.mappings) {
     if (mapping.occurrence === "single") {
-      setSafeProperty(fields, mapping.key, extractSingle(grid, mapping, readOptions, warnings));
+      setSafeProperty(
+        fields,
+        mapping.key,
+        extractSingle(grid, mapping, readOptions, skipHiddenRows, warnings),
+      );
     } else {
       setSafeProperty(
         fields,

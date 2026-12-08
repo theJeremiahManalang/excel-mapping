@@ -10,7 +10,7 @@ interface MutableMapping {
   key: string;
   direction: string;
   occurrence: string;
-  header: { start: string; end: string };
+  header: { start: string; end: string } | null;
   rangeType: string | null;
   rangeValue: string | number | null;
   expectedHeaderText?: string[] | null;
@@ -133,6 +133,127 @@ describe("validateConfig", () => {
         expect(res.errors.some((e) => e.path.includes("rangeType"))).toBe(true);
         expect(res.errors.some((e) => e.path.includes("rangeValue"))).toBe(true);
       }
+    });
+
+    it("accepts direction `above` for single and rejects it for continuous", () => {
+      const singleAbove = validBaseConfig();
+      singleAbove.mappings[0].direction = "above";
+      expect(validateConfig(singleAbove).ok).toBe(true);
+
+      const continuousAbove = validBaseConfig();
+      continuousAbove.mappings[1].direction = "above";
+      const res = validateConfig(continuousAbove);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.errors.some((e) => e.message.includes("direction `above` is only supported"))).toBe(
+          true,
+        );
+      }
+    });
+
+    it("accepts single search mode (top / bottom) with header: null and non-empty search string", () => {
+      for (const rangeType of ["top", "bottom"] as const) {
+        for (const direction of ["above", "below", "right", "left"] as const) {
+          const res = validateConfig({
+            specVersion: 1,
+            mappings: [
+              {
+                key: "grand_total",
+                direction,
+                occurrence: "single",
+                header: null,
+                rangeType,
+                rangeValue: "Grand Total:",
+              },
+            ],
+          });
+          expect(res.ok).toBe(true);
+        }
+      }
+    });
+
+    it("rejects invalid single search mode combinations", () => {
+      // header must be null for top/bottom
+      const withHeader = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "total",
+            direction: "right",
+            occurrence: "single",
+            header: { start: "A1", end: "A1" },
+            rangeType: "bottom",
+            rangeValue: "Total",
+          },
+        ],
+      });
+      expect(withHeader.ok).toBe(false);
+
+      // rangeValue must be a non-empty string for top/bottom
+      for (const badVal of ["", "   ", 123, null]) {
+        const res = validateConfig({
+          specVersion: 1,
+          mappings: [
+            {
+              key: "total",
+              direction: "right",
+              occurrence: "single",
+              header: null,
+              rangeType: "top",
+              rangeValue: badVal,
+            },
+          ],
+        });
+        expect(res.ok).toBe(false);
+      }
+
+      // header cannot be null when rangeType is null (Fixed Cell)
+      const missingHeader = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "total",
+            direction: "right",
+            occurrence: "single",
+            header: null,
+            rangeType: null,
+            rangeValue: null,
+          },
+        ],
+      });
+      expect(missingHeader.ok).toBe(false);
+    });
+
+    it("rejects top/bottom rangeType and null header on continuous mappings", () => {
+      const topOnContinuous = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "items",
+            direction: "below",
+            occurrence: "continuous",
+            header: { start: "A1", end: "C1" },
+            rangeType: "top",
+            rangeValue: "Item",
+          },
+        ],
+      });
+      expect(topOnContinuous.ok).toBe(false);
+
+      const nullHeaderContinuous = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "items",
+            direction: "below",
+            occurrence: "continuous",
+            header: null,
+            rangeType: "untilBlank",
+            rangeValue: null,
+          },
+        ],
+      });
+      expect(nullHeaderContinuous.ok).toBe(false);
     });
   });
 
@@ -432,6 +553,86 @@ describe("validateConfig", () => {
         expect(res.errors[0]?.message).toContain(
           "expectedHeaderText length (2) must match header cell count (4)",
         );
+      }
+    });
+  });
+
+  describe("columns (continuous column definitions)", () => {
+    it("accepts valid columns on continuous mappings", () => {
+      const res = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "items",
+            direction: "below",
+            occurrence: "continuous",
+            header: { start: "A1", end: "C1" },
+            rangeType: "untilBlank",
+            rangeValue: null,
+            columns: [
+              { key: "item_code", labels: ["BARCODE", "ITEM CODE"] },
+              { key: "qty", labels: ["QTY"] },
+              { key: "c", labels: [] },
+            ],
+          },
+        ],
+      });
+      expect(res.ok).toBe(true);
+    });
+
+    it("rejects columns on single mappings, invalid column keys, and duplicate column keys", () => {
+      const onSingle = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "invoice_no",
+            direction: "right",
+            occurrence: "single",
+            header: { start: "A1", end: "A1" },
+            rangeType: null,
+            rangeValue: null,
+            columns: [{ key: "col_a", labels: ["Invoice"] }],
+          },
+        ],
+      });
+      expect(onSingle.ok).toBe(false);
+
+      const badKey = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "items",
+            direction: "below",
+            occurrence: "continuous",
+            header: { start: "A1", end: "B1" },
+            rangeType: "untilBlank",
+            rangeValue: null,
+            columns: [{ key: "Bad Key", labels: ["A"] }],
+          },
+        ],
+      });
+      expect(badKey.ok).toBe(false);
+
+      const dupKey = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "items",
+            direction: "below",
+            occurrence: "continuous",
+            header: { start: "A1", end: "B1" },
+            rangeType: "untilBlank",
+            rangeValue: null,
+            columns: [
+              { key: "item_code", labels: ["BARCODE"] },
+              { key: "item_code", labels: ["SKU"] },
+            ],
+          },
+        ],
+      });
+      expect(dupKey.ok).toBe(false);
+      if (!dupKey.ok) {
+        expect(dupKey.errors.some((e) => e.message.includes("duplicate column key"))).toBe(true);
       }
     });
   });

@@ -3,7 +3,11 @@ import type { ValueMode } from "../grid/types.js";
 import type { SupportedSpecVersion } from "../spec/version.js";
 
 export type WarningCode =
-  "RANGE_TRUNCATED" | "HEADER_MISMATCH" | "EMPTY_RESULT" | "MERGED_CELL_ADJUSTED";
+  | "RANGE_TRUNCATED"
+  | "HEADER_MISMATCH"
+  | "HEADER_NOT_FOUND"
+  | "EMPTY_RESULT"
+  | "MERGED_CELL_ADJUSTED";
 
 export interface Warning {
   readonly code: WarningCode;

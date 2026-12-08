@@ -13,7 +13,7 @@ export function resolveRanges(
   mapping: MappingRule,
   options?: ResolveOptions,
 ): ResolvedRanges {
-  const header = resolveHeaderRange(grid, mapping);
+  const header = resolveHeaderRange(grid, mapping, options);
   const data = resolveDataRange(grid, mapping, options);
   return {
     header: header.ranges,

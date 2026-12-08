@@ -90,6 +90,142 @@ describe("resolveRanges & resolveDataRange", () => {
       expect(belowData.ranges).toEqual([]);
       expect(belowData.truncated).toBe(true);
     });
+
+    it("resolves single + above, handles top-row truncation and merged header shift", () => {
+      const aboveRule: MappingRule = {
+        key: "above_val",
+        direction: "above",
+        occurrence: "single",
+        header: { start: "B2", end: "B2" },
+        rangeType: null,
+        rangeValue: null,
+      };
+      const res = resolveRanges(grid, aboveRule);
+      expect(toA1List(res.header)).toEqual(["B2"]);
+      expect(toA1List(res.data)).toEqual(["B1"]);
+
+      // Top row -> row -1 truncated
+      const topRowOob: MappingRule = {
+        ...aboveRule,
+        header: { start: "B1", end: "B1" },
+      };
+      const oobData = resolveDataRange(grid, topRowOob);
+      expect(oobData.ranges).toEqual([]);
+      expect(oobData.truncated).toBe(true);
+
+      // Merged header B2:B3 addressed at B3 shifts upward past merge start B2 -> B1
+      const mergedGrid = createGridFromArray(
+        [
+          ["X", "AboveMerged"],
+          ["Y", "MergedLabel"],
+          ["Z", null],
+        ],
+        { merges: ["B2:B3"] },
+      );
+      const mergedData = resolveDataRange(mergedGrid, {
+        ...aboveRule,
+        header: { start: "B3", end: "B3" },
+      });
+      expect(toA1List(mergedData.ranges)).toEqual(["B1"]);
+      expect(mergedData.mergedHeaderAdjusted).toBe(true);
+    });
+  });
+
+  describe("single occurrence search mode (top / bottom)", () => {
+    const searchGrid = createGridFromArray(
+      [
+        ["Header", "Total", "100"], // row 0 (A1, B1, C1)
+        ["Item A", "Qty", "5"], // row 1
+        ["Total", "200", "Total"], // row 2 (A3, B3, C3) -> duplicate "Total" on same row
+        ["Hidden", "  total  ", "999"], // row 3 (hidden)
+        ["Footer", "  TOTAL  ", "300"], // row 4 (A5, B5, C5)
+      ],
+      { hiddenRows: [3] },
+    );
+
+    it("scans top-down left-to-right (case-insensitive, trimmed) for rangeType `top`", () => {
+      const rule: MappingRule = {
+        key: "first_total",
+        direction: "right",
+        occurrence: "single",
+        header: null,
+        rangeType: "top",
+        rangeValue: "  total ",
+      };
+      const res = resolveRanges(searchGrid, rule);
+      expect(toA1List(res.header)).toEqual(["B1"]);
+      expect(toA1List(res.data)).toEqual(["C1"]);
+    });
+
+    it("scans bottom-up left-to-right for rangeType `bottom`", () => {
+      const rule: MappingRule = {
+        key: "last_total",
+        direction: "right",
+        occurrence: "single",
+        header: null,
+        rangeType: "bottom",
+        rangeValue: "total",
+      };
+      const res = resolveRanges(searchGrid, rule);
+      expect(toA1List(res.header)).toEqual(["B5"]);
+      expect(toA1List(res.data)).toEqual(["C5"]);
+    });
+
+    it("tie-breaks duplicates on the same row left-to-right when scanning from bottom", () => {
+      const gridSameRow = createGridFromArray([
+        ["Header", "Val"],
+        ["Total", "LeftMatch", "Total", "RightMatch"],
+      ]);
+      const rule: MappingRule = {
+        key: "bottom_tie",
+        direction: "right",
+        occurrence: "single",
+        header: null,
+        rangeType: "bottom",
+        rangeValue: "Total",
+      };
+      const res = resolveRanges(gridSameRow, rule);
+      expect(toA1List(res.header)).toEqual(["A2"]);
+      expect(toA1List(res.data)).toEqual(["B2"]);
+    });
+
+    it("respects skipHiddenRows when searching top/bottom", () => {
+      const hiddenBottomGrid = createGridFromArray(
+        [
+          ["Total", "100"],
+          ["Total", "999"],
+        ],
+        { hiddenRows: [1] },
+      );
+      const rule: MappingRule = {
+        key: "visible_total",
+        direction: "right",
+        occurrence: "single",
+        header: null,
+        rangeType: "bottom",
+        rangeValue: "Total",
+      };
+      expect(toA1List(resolveRanges(hiddenBottomGrid, rule, { skipHiddenRows: false }).data)).toEqual(
+        ["B2"],
+      );
+      expect(toA1List(resolveRanges(hiddenBottomGrid, rule, { skipHiddenRows: true }).data)).toEqual(
+        ["B1"],
+      );
+    });
+
+    it("returns empty header and data ranges when search value is not found", () => {
+      const rule: MappingRule = {
+        key: "missing_label",
+        direction: "right",
+        occurrence: "single",
+        header: null,
+        rangeType: "top",
+        rangeValue: "Does Not Exist",
+      };
+      const res = resolveRanges(searchGrid, rule);
+      expect(res.header).toEqual([]);
+      expect(res.data).toEqual([]);
+    });
   });
 
   describe("continuous + below (all 4 rangeTypes)", () => {

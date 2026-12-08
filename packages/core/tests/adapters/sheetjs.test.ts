@@ -208,4 +208,78 @@ describe("SheetJS adapter & parseWorkbook", () => {
       expect(() => wb.grid("DoesNotExist")).toThrow(UnsupportedFileError);
     });
   });
+
+  describe("trailing empty row/column trimming & empty merge clamping", () => {
+    function buildXlsxBytes(ws: XLSX.WorkSheet, sheetName = "Sheet1"): ArrayBuffer {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    }
+
+    it("trims trailing empty rows/columns while keeping A1 origin and interior blanks", () => {
+      const ws: XLSX.WorkSheet = {
+        B2: { t: "s", v: "Header" },
+        C2: { t: "s", v: "Amount" },
+        // Row 3 is an interior blank row
+        B4: { t: "s", v: "Item" },
+        C4: { t: "n", v: 42, w: "42" },
+        // Trailing blank/whitespace cells far past real data
+        Z20: { t: "s", v: "   " },
+        AA50: { t: "z" },
+        "!ref": "A1:AA50",
+      };
+      const bytes = buildXlsxBytes(ws);
+
+      // Should not trip maxRows=10 / maxCells=50 because trimmed bounds are 4x3 = 12 cells
+      const parsed = parseWorkbook(bytes, { limits: { maxRows: 10, maxCells: 50 } });
+      const grid = parsed.grid("Sheet1");
+
+      expect(grid.rowCount).toBe(4);
+      expect(grid.colCount).toBe(3);
+      expect(grid.getValue(1, 1)).toBe("Header");
+      expect(grid.isBlank(2, 1)).toBe(true); // interior blank preserved
+      expect(grid.getValue(3, 2)).toBe("42");
+    });
+
+    it("preserves populated merge bounds and drops empty merges outside trimmed bounds", () => {
+      const ws: XLSX.WorkSheet = {
+        A1: { t: "s", v: "Banner" },
+        A2: { t: "s", v: "Val" },
+        "!merges": [
+          { s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }, // populated banner A1:D1 -> colCount = 4
+          { s: { r: 10, c: 0 }, e: { r: 12, c: 5 } }, // empty merge far below -> dropped
+        ],
+        "!ref": "A1:F13",
+      };
+      const grid = parseWorkbook(buildXlsxBytes(ws)).grid("Sheet1");
+
+      expect(grid.rowCount).toBe(2);
+      expect(grid.colCount).toBe(4);
+      expect(grid.merges).toHaveLength(1);
+      expect(grid.getValue(0, 3)).toBe("Banner");
+    });
+
+    it("treats falsy trailing values (0 and false) as populated and returns 0x0 for blank sheets", () => {
+      const falsyWs: XLSX.WorkSheet = {
+        A1: { t: "s", v: "Flag" },
+        B2: { t: "n", v: 0, w: "0" },
+        C3: { t: "b", v: false, w: "FALSE" },
+        "!ref": "A1:F10",
+      };
+      const falsyGrid = parseWorkbook(buildXlsxBytes(falsyWs)).grid("Sheet1");
+      expect(falsyGrid.rowCount).toBe(3);
+      expect(falsyGrid.colCount).toBe(3);
+      expect(falsyGrid.getValue(1, 1, { valueMode: "raw" })).toBe(0);
+      expect(falsyGrid.getValue(2, 2, { valueMode: "raw" })).toBe(false);
+
+      const blankWs: XLSX.WorkSheet = {
+        A1: { t: "z" },
+        B5: { t: "s", v: "   " },
+        "!ref": "A1:D10",
+      };
+      const blankGrid = parseWorkbook(buildXlsxBytes(blankWs)).grid("Sheet1");
+      expect(blankGrid.rowCount).toBe(0);
+      expect(blankGrid.colCount).toBe(0);
+    });
+  });
 });
