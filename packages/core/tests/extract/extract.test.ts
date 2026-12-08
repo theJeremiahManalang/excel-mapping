@@ -335,6 +335,54 @@ describe("extractFromGrid & extract edge cases", () => {
     });
   });
 
+  it("extracts the exact cell value when single uses rangeType exact", () => {
+    const grid = createGridFromArray([
+      ["ACME CONSULTING", "INV-2026-0042"],
+      [null, 6116],
+    ]);
+
+    const config: MappingConfig = {
+      specVersion: 1,
+      mappings: [
+        {
+          key: "banner",
+          direction: "right",
+          occurrence: "single",
+          header: { start: "A1", end: "A1" },
+          rangeType: "exact",
+          rangeValue: null,
+        },
+        {
+          key: "total_amount",
+          direction: "below",
+          occurrence: "single",
+          header: { start: "B2", end: "B2" },
+          rangeType: "exact",
+          rangeValue: null,
+        },
+        {
+          key: "blank_cell",
+          direction: "right",
+          occurrence: "single",
+          header: { start: "A2", end: "A2" },
+          rangeType: "exact",
+          rangeValue: null,
+        },
+      ],
+    };
+
+    const formatted = extractFromGrid(grid, config);
+    expect(formatted.fields).toEqual({
+      banner: "ACME CONSULTING",
+      total_amount: "6116",
+      blank_cell: null,
+    });
+    expect(formatted.warnings.some((w) => w.code === "EMPTY_RESULT" && w.mappingKey === "blank_cell")).toBe(true);
+
+    const raw = extractFromGrid(grid, config, { valueMode: "raw" });
+    expect(raw.fields["total_amount"]).toBe(6116);
+  });
+
   it("emits HEADER_NOT_FOUND warning when single top/bottom search finds no match", () => {
     const grid = createGridFromArray([
       ["Invoice No:", "INV-1"],

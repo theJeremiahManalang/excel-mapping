@@ -585,4 +585,34 @@ describe("resolveRanges & resolveDataRange", () => {
       expect(toA1List(rightSkipped.ranges)).toEqual(["B1:B2", "B4:B5"]);
     });
   });
+
+  describe("single + exact", () => {
+    it("resolves the exact header cell as the data cell without direction offset", () => {
+      const grid = createGridFromArray([
+        ["ACME CORP", "Invoice"],
+        ["Total", 500],
+      ]);
+
+      const rule: MappingRule = {
+        key: "company_name",
+        direction: "right",
+        occurrence: "single",
+        header: { start: "A1", end: "A1" },
+        rangeType: "exact",
+        rangeValue: null,
+      };
+
+      const res = resolveRanges(grid, rule);
+      expect(toA1List(res.header)).toEqual(["A1"]);
+      expect(toA1List(res.data)).toEqual(["A1"]);
+
+      const outOfBounds: MappingRule = {
+        ...rule,
+        header: { start: "Z99", end: "Z99" },
+      };
+      const oobData = resolveDataRange(grid, outOfBounds);
+      expect(oobData.ranges).toEqual([]);
+      expect(oobData.truncated).toBe(true);
+    });
+  });
 });

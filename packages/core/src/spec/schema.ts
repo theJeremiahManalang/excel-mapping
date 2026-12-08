@@ -11,7 +11,7 @@ export const DirectionSchema = z.enum(["above", "below", "right", "left"]);
 
 export const OccurrenceSchema = z.enum(["single", "continuous"]);
 
-export const SingleRangeTypeSchema = z.enum(["top", "bottom"]);
+export const SingleRangeTypeSchema = z.enum(["exact", "top", "bottom"]);
 
 export const ContinuousRangeTypeSchema = z.enum([
   "cellRange",
@@ -21,6 +21,7 @@ export const ContinuousRangeTypeSchema = z.enum([
 ]);
 
 export const RangeTypeSchema = z.enum([
+  "exact",
   "top",
   "bottom",
   "cellRange",
@@ -76,13 +77,14 @@ export const MappingRuleSchema = z
 
     if (rule.occurrence === "single") {
       const isSearchMode = rule.rangeType === "top" || rule.rangeType === "bottom";
+      const isCellMode = rule.rangeType === null || rule.rangeType === "exact";
 
-      if (rule.rangeType === null) {
+      if (isCellMode) {
         if (rule.header === null) {
           ctx.addIssue({
             code: "custom",
             path: ["header"],
-            message: `${label}: header is required for occurrence \`single\` when rangeType is null`,
+            message: `${label}: header is required for occurrence \`single\` when rangeType is ${rule.rangeType === null ? "null" : "`exact`"}`,
           });
         } else if (rule.header.start !== rule.header.end) {
           ctx.addIssue({
@@ -95,7 +97,7 @@ export const MappingRuleSchema = z
           ctx.addIssue({
             code: "custom",
             path: ["rangeValue"],
-            message: `${label}: rangeValue must be null for occurrence \`single\` when rangeType is null`,
+            message: `${label}: rangeValue must be null for occurrence \`single\` when rangeType is ${rule.rangeType === null ? "null" : "`exact`"}`,
           });
         }
       } else if (isSearchMode) {
@@ -117,7 +119,7 @@ export const MappingRuleSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["rangeType"],
-          message: `${label}: rangeType must be null, \`top\`, or \`bottom\` for occurrence \`single\``,
+          message: `${label}: rangeType must be null, \`exact\`, \`top\`, or \`bottom\` for occurrence \`single\``,
         });
         if (rule.rangeValue !== null) {
           ctx.addIssue({
@@ -181,7 +183,12 @@ export const MappingRuleSchema = z
         }
       }
 
-      if (rule.rangeType === null || rule.rangeType === "top" || rule.rangeType === "bottom") {
+      if (
+        rule.rangeType === null ||
+        rule.rangeType === "exact" ||
+        rule.rangeType === "top" ||
+        rule.rangeType === "bottom"
+      ) {
         ctx.addIssue({
           code: "custom",
           path: ["rangeType"],

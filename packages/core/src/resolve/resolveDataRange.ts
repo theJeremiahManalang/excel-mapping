@@ -196,14 +196,37 @@ export function resolveDataRange(
       mergedHeaderAdjusted: false,
     };
   }
-  const { start, mergedHeaderAdjusted } = computeStartCoordinate(
-    grid,
-    mapping.direction,
-    header.range,
-    header.cells,
-  );
-
   if (mapping.occurrence === "single") {
+    if (mapping.rangeType === "exact") {
+      const target = header.range.start;
+      if (
+        target.row < 0 ||
+        target.col < 0 ||
+        target.row >= grid.rowCount ||
+        target.col >= grid.colCount
+      ) {
+        return {
+          ranges: [],
+          steps: [],
+          truncated: true,
+          mergedHeaderAdjusted: false,
+        };
+      }
+
+      return {
+        ranges: [{ start: target, end: target }],
+        steps: [target.row],
+        truncated: false,
+        mergedHeaderAdjusted: false,
+      };
+    }
+
+    const { start, mergedHeaderAdjusted } = computeStartCoordinate(
+      grid,
+      mapping.direction,
+      header.range,
+      header.cells,
+    );
     const isVertical = mapping.direction === "below" || mapping.direction === "above";
     const target: CellAddress = isVertical
       ? { row: start, col: header.range.start.col }
@@ -230,6 +253,13 @@ export function resolveDataRange(
       mergedHeaderAdjusted,
     };
   }
+
+  const { start, mergedHeaderAdjusted } = computeStartCoordinate(
+    grid,
+    mapping.direction,
+    header.range,
+    header.cells,
+  );
 
   // continuous
   if (mapping.direction === "below") {

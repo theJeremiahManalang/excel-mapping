@@ -637,6 +637,89 @@ describe("validateConfig", () => {
     });
   });
 
+  describe("single exact cell mode", () => {
+    it("accepts single with rangeType exact, single-cell header, and null rangeValue", () => {
+      const ok = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "company_name",
+            direction: "right",
+            occurrence: "single",
+            header: { start: "A1", end: "A1" },
+            rangeType: "exact",
+            rangeValue: null,
+          },
+        ],
+      });
+      expect(ok.ok).toBe(true);
+    });
+
+    it("rejects single exact mode with missing header, multi-cell header, or non-null rangeValue", () => {
+      const missingHeader = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "company_name",
+            direction: "right",
+            occurrence: "single",
+            header: null,
+            rangeType: "exact",
+            rangeValue: null,
+          },
+        ],
+      });
+      expect(missingHeader.ok).toBe(false);
+
+      const multiCell = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "company_name",
+            direction: "right",
+            occurrence: "single",
+            header: { start: "A1", end: "B1" },
+            rangeType: "exact",
+            rangeValue: null,
+          },
+        ],
+      });
+      expect(multiCell.ok).toBe(false);
+
+      const withValue = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "company_name",
+            direction: "right",
+            occurrence: "single",
+            header: { start: "A1", end: "A1" },
+            rangeType: "exact",
+            rangeValue: "ACME",
+          },
+        ],
+      });
+      expect(withValue.ok).toBe(false);
+    });
+
+    it("rejects rangeType exact for continuous occurrence", () => {
+      const bad = validateConfig({
+        specVersion: 1,
+        mappings: [
+          {
+            key: "items",
+            direction: "below",
+            occurrence: "continuous",
+            header: { start: "A1", end: "C1" },
+            rangeType: "exact",
+            rangeValue: null,
+          },
+        ],
+      });
+      expect(bad.ok).toBe(false);
+    });
+  });
+
   describe("strict unknown properties", () => {
     it("rejects unknown top-level or mapping properties", () => {
       const res = validateConfig({ ...validBaseConfig(), name: "legacy" });

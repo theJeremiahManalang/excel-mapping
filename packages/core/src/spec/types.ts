@@ -4,7 +4,7 @@ export type Direction = "above" | "below" | "right" | "left";
 
 export type Occurrence = "single" | "continuous";
 
-export type SingleRangeType = "top" | "bottom";
+export type SingleRangeType = "exact" | "top" | "bottom";
 
 export type ContinuousRangeType = "cellRange" | "limiter" | "untilValue" | "untilBlank";
 
