@@ -105,14 +105,14 @@ export const MappingRuleSchema = z
           ctx.addIssue({
             code: "custom",
             path: ["header"],
-            message: `${label}: header must be null for occurrence \`single\` with rangeType \`${rule.rangeType}\``,
+            message: `${label}: header must be null for occurrence \`single\` with rangeType \`${String(rule.rangeType)}\``,
           });
         }
         if (typeof rule.rangeValue !== "string" || rule.rangeValue.trim().length === 0) {
           ctx.addIssue({
             code: "custom",
             path: ["rangeValue"],
-            message: `${label}: rangeValue must be a non-empty search string for occurrence \`single\` with rangeType \`${rule.rangeType}\``,
+            message: `${label}: rangeValue must be a non-empty search string for occurrence \`single\` with rangeType \`${String(rule.rangeType)}\``,
           });
         }
       } else {
@@ -125,7 +125,7 @@ export const MappingRuleSchema = z
           ctx.addIssue({
             code: "custom",
             path: ["rangeValue"],
-            message: `${label}: rangeValue is not valid with rangeType \`${rule.rangeType}\` for occurrence \`single\``,
+            message: `${label}: rangeValue is not valid with rangeType \`${String(rule.rangeType)}\` for occurrence \`single\``,
           });
         }
       }

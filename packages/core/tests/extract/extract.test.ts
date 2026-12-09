@@ -377,7 +377,9 @@ describe("extractFromGrid & extract edge cases", () => {
       total_amount: "6116",
       blank_cell: null,
     });
-    expect(formatted.warnings.some((w) => w.code === "EMPTY_RESULT" && w.mappingKey === "blank_cell")).toBe(true);
+    expect(
+      formatted.warnings.some((w) => w.code === "EMPTY_RESULT" && w.mappingKey === "blank_cell"),
+    ).toBe(true);
 
     const raw = extractFromGrid(grid, config, { valueMode: "raw" });
     expect(raw.fields["total_amount"]).toBe(6116);

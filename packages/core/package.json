@@ -1,8 +1,19 @@
 {
   "name": "@jeremiahmanalang/excel-mapping",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn messy non-tabular Excel spreadsheets into structured JSON.",
-  "homepage": "https://excel-map-studio.vercel.app",
+  "homepage": "https://excelmapping.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theJeremiahManalang/excel-mapping.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/theJeremiahManalang/excel-mapping/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "author": "Jeremiah L. Manalang <engr.jeremiah.m@gmail.com>",
   "license": "MIT",
   "keywords": [

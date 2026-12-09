@@ -100,7 +100,9 @@ function convertCell(cell: XLSX.CellObject | undefined): CellData {
 function isCellDataPopulated(cell: CellData): boolean {
   if (cell.raw !== null) {
     if (typeof cell.raw === "string") {
-      return cell.raw.trim().length > 0 || (cell.formatted !== null && cell.formatted.trim().length > 0);
+      return (
+        cell.raw.trim().length > 0 || (cell.formatted !== null && cell.formatted.trim().length > 0)
+      );
     }
     return true;
   }
@@ -188,7 +190,11 @@ function sheetToGrid(sheet: XLSX.WorkSheet, limits: ResolvedParseLimits): Grid {
     mutableRows.push(Object.freeze(rowCells));
   }
 
-  return createGrid({ rows: Object.freeze(mutableRows), merges: Object.freeze(merges), hiddenRows });
+  return createGrid({
+    rows: Object.freeze(mutableRows),
+    merges: Object.freeze(merges),
+    hiddenRows,
+  });
 }
 
 /**

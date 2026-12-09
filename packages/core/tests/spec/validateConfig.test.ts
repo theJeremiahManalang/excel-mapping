@@ -145,9 +145,9 @@ describe("validateConfig", () => {
       const res = validateConfig(continuousAbove);
       expect(res.ok).toBe(false);
       if (!res.ok) {
-        expect(res.errors.some((e) => e.message.includes("direction `above` is only supported"))).toBe(
-          true,
-        );
+        expect(
+          res.errors.some((e) => e.message.includes("direction `above` is only supported")),
+        ).toBe(true);
       }
     });
 

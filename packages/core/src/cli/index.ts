@@ -10,7 +10,7 @@ import { extractFromPath } from "../node/index.js";
 declare const __EXCEL_MAPPING_VERSION__: string | undefined;
 
 const CLI_VERSION =
-  typeof __EXCEL_MAPPING_VERSION__ === "string" ? __EXCEL_MAPPING_VERSION__ : "0.1.0-alpha.0";
+  typeof __EXCEL_MAPPING_VERSION__ === "string" ? __EXCEL_MAPPING_VERSION__ : "0.2.0";
 
 const USAGE = `excel-mapping v${CLI_VERSION}
 
@@ -27,7 +27,7 @@ Extract options:
   --strict               Fail with exit code 1 if any warning is emitted
   --pretty               Pretty-print JSON output (default: compact)
 
-Design & test mapping configs visually: https://excel-map-studio.vercel.app
+Design & test mapping configs visually: https://excelmapping.dev
 `;
 
 export interface CliIo {

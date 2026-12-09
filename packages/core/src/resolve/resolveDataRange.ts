@@ -133,15 +133,19 @@ function buildContiguousRowRanges(
   minCol: number,
   maxCol: number,
 ): CellRange[] {
-  if (rows.length === 0) {
+  const firstRow = rows[0];
+  if (firstRow === undefined) {
     return [];
   }
   const ranges: CellRange[] = [];
-  let runStart = rows[0]!;
-  let runEnd = runStart;
+  let runStart = firstRow;
+  let runEnd = firstRow;
 
   for (let i = 1; i < rows.length; i += 1) {
-    const row = rows[i]!;
+    const row = rows[i];
+    if (row === undefined) {
+      continue;
+    }
     if (row === runEnd + 1) {
       runEnd = row;
     } else {

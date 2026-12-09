@@ -205,12 +205,12 @@ describe("resolveRanges & resolveDataRange", () => {
         rangeType: "bottom",
         rangeValue: "Total",
       };
-      expect(toA1List(resolveRanges(hiddenBottomGrid, rule, { skipHiddenRows: false }).data)).toEqual(
-        ["B2"],
-      );
-      expect(toA1List(resolveRanges(hiddenBottomGrid, rule, { skipHiddenRows: true }).data)).toEqual(
-        ["B1"],
-      );
+      expect(
+        toA1List(resolveRanges(hiddenBottomGrid, rule, { skipHiddenRows: false }).data),
+      ).toEqual(["B2"]);
+      expect(
+        toA1List(resolveRanges(hiddenBottomGrid, rule, { skipHiddenRows: true }).data),
+      ).toEqual(["B1"]);
     });
 
     it("returns empty header and data ranges when search value is not found", () => {

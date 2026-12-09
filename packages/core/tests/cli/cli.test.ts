@@ -34,7 +34,7 @@ describe("excel-mapping CLI", () => {
 
     const verIo = createBufferIo();
     expect(await runCli(["--version"], verIo.io)).toBe(0);
-    expect(verIo.stdout.trim()).toBe("0.1.0-alpha.0");
+    expect(verIo.stdout.trim()).toBe("0.2.0");
   });
 
   it("validates a valid config file", async () => {
