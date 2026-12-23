@@ -5,6 +5,20 @@ All notable changes to `excel-mapping` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-23
+
+### Added
+
+- Targeted extraction filters on `extract()` / `extractFromGrid()` / `extractFromPath()`: `mappingKey` (single key, array of keys, or `"*"`) and `columns` filter for continuous mappings.
+- Headerless continuous mappings (`hasHeader: false`) with positional `columns[].position` mapping (column letters for `below` or 1-based row numbers for `right`/`left`).
+- Connected multi-section tables via `parentKey`, merging headerless continuous mappings into a parent headered continuous mapping.
+- `skipBlank` option on continuous mappings (`limiter`, `untilValue`, `cellRange`) to skip blank rows/columns inside an active range.
+- Primary key template validation (`primary: true` on headered continuous mappings) and typed `PrimaryKeyValidationError` (`missingColumns`) to reject mismatched uploads early.
+
+### Changed
+
+- Rewrote `packages/core/README.md` with a 3-line Excel Map Studio quickstart, language-friendly usage examples (TypeScript/JavaScript, Python, and CLI), `0.2.1` recipes, and self-contained API/error reference tables.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added
