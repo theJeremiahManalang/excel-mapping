@@ -4,7 +4,9 @@ export {
   UnsupportedFileError,
   LimitExceededError,
   StrictModeError,
+  PrimaryKeyValidationError,
   type LimitKind,
+  type MissingPrimaryColumn,
 } from "./errors.js";
 
 export {

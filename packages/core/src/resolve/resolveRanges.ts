@@ -13,10 +13,11 @@ export function resolveRanges(
   mapping: MappingRule,
   options?: ResolveOptions,
 ): ResolvedRanges {
+  const isHeaderless = mapping.occurrence === "continuous" && mapping.hasHeader === false;
   const header = resolveHeaderRange(grid, mapping, options);
   const data = resolveDataRange(grid, mapping, options);
   return {
-    header: header.ranges,
+    header: isHeaderless ? [] : header.ranges,
     data: data.ranges,
   };
 }

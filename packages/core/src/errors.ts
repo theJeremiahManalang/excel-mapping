@@ -62,3 +62,26 @@ export class StrictModeError extends ExcelMappingError {
     this.warnings = warnings;
   }
 }
+
+export interface MissingPrimaryColumn {
+  readonly key: string;
+  readonly labels: readonly string[];
+}
+
+export class PrimaryKeyValidationError extends ExcelMappingError {
+  readonly mappingKey: string;
+  readonly missingColumns: readonly MissingPrimaryColumn[];
+
+  constructor(mappingKey: string, missingColumns: readonly MissingPrimaryColumn[]) {
+    const summary = missingColumns
+      .map((c) => `${c.key} (expected: ${c.labels.join(" | ")})`)
+      .join(", ");
+    super(
+      "PRIMARY_KEY_VALIDATION_FAILED",
+      `Wrong Excel file uploaded! Primary mapping \`${mappingKey}\` is missing required header(s): ${summary}`,
+    );
+    this.name = "PrimaryKeyValidationError";
+    this.mappingKey = mappingKey;
+    this.missingColumns = missingColumns;
+  }
+}

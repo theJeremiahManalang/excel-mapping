@@ -28,19 +28,25 @@ export function getVisibleContinuousHeaderCells(
   return visible;
 }
 
+export interface ExtractHeaderColumnsOptions {
+  readonly trim?: boolean | undefined;
+  readonly hasHeader?: boolean | undefined;
+}
+
 /**
- * Extracts default `ColumnField` definitions from a continuous header range,
- * skipping merged-hidden cells along the header axis.
+ * Extracts default `ColumnField` definitions from a continuous header or start range.
  *
- * Keys are generated via `suggestKey(label)` with fallback to lowercase column
- * letters (`below`) or `row_<1-based-row>` (`left` / `right`), deduplicated with
- * `_2`, `_3`, etc.
+ * - When `hasHeader` is `true` (default): skips merged-hidden cells along the header axis
+ *   and generates keys via `suggestKey(label)` with column-letter / `row_<n>` fallbacks.
+ * - When `hasHeader` is `false` (headerless): includes all cells in the start range
+ *   (including blank cells) and generates positional columns using the `a_row_value`
+ *   (`below`) or `row_1_value` (`right` / `left`) convention with `position` set and `labels: []`.
  */
 export function extractHeaderColumns(
   grid: Grid,
   header: HeaderRange,
   direction: Exclude<Direction, "above">,
-  options?: { readonly trim?: boolean | undefined },
+  options?: ExtractHeaderColumnsOptions,
 ): ColumnField[] {
   const start = parseCellAddress(header.start);
   const end = parseCellAddress(header.end);
@@ -61,6 +67,27 @@ export function extractHeaderColumns(
     for (let row = minRow; row <= maxRow; row += 1) {
       rawCells.push({ row, col: start.col });
     }
+  }
+
+  const hasHeader = options?.hasHeader ?? true;
+
+  if (!hasHeader) {
+    return rawCells.map((cell) => {
+      if (direction === "below") {
+        const colLetter = indexToColLetters(cell.col);
+        return {
+          key: `${colLetter.toLowerCase()}_row_value`,
+          position: colLetter,
+          labels: [],
+        };
+      }
+      const rowNum = String(cell.row + 1);
+      return {
+        key: `row_${rowNum}_value`,
+        position: rowNum,
+        labels: [],
+      };
+    });
   }
 
   const visibleCells = getVisibleContinuousHeaderCells(grid, rawCells, direction);

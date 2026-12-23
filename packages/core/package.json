@@ -1,7 +1,7 @@
 {
   "name": "@jeremiahmanalang/excel-mapping",
-  "version": "0.2.0",
-  "description": "Turn messy non-tabular Excel spreadsheets into structured JSON.",
+  "version": "0.2.1",
+  "description": "Turn messy, non-tabular Excel and CSV files into structured JSON using your own mapping config.",
   "homepage": "https://excelmapping.dev",
   "repository": {
     "type": "git",
@@ -21,10 +21,12 @@
     "xlsx",
     "csv",
     "spreadsheet",
+    "parser",
     "excel-to-json",
     "data-extraction",
     "mapping",
-    "declarative"
+    "declarative",
+    "typescript"
   ],
   "type": "module",
   "sideEffects": false,

@@ -120,14 +120,18 @@ export function createGrid(options: CreateGridOptions): Grid {
     return getRawCellDirect(row, col);
   }
 
+function normalizeString(value: string, trim: boolean): string {
+  return trim ? value.trim().replace(/\s+/g, " ") : value;
+}
+
   function getValue(row: number, col: number, readOptions?: GridReadOptions): CellValue {
     const mode = readOptions?.valueMode ?? "formatted";
     const trim = readOptions?.trim ?? true;
     const cell = getCell(row, col);
 
     if (mode === "raw") {
-      if (typeof cell.raw === "string" && trim) {
-        return cell.raw.trim();
+      if (typeof cell.raw === "string") {
+        return normalizeString(cell.raw, trim);
       }
       return cell.raw;
     }
@@ -137,7 +141,7 @@ export function createGrid(options: CreateGridOptions): Grid {
     if (formatted === null) {
       return null;
     }
-    return trim ? formatted.trim() : formatted;
+    return normalizeString(formatted, trim);
   }
 
   function getText(
@@ -148,7 +152,7 @@ export function createGrid(options: CreateGridOptions): Grid {
     const trim = readOptions?.trim ?? true;
     const cell = getCell(row, col);
     const text = cell.formatted ?? formatCellValue(cell.raw) ?? "";
-    return trim ? text.trim() : text;
+    return normalizeString(text, trim);
   }
 
   function isBlank(row: number, col: number, readOptions?: GridReadOptions): boolean {

@@ -86,11 +86,11 @@ function rowSpanMatchesValue(
   row: number,
   minCol: number,
   maxCol: number,
-  target: string,
+  targetLower: string,
   trim: boolean,
 ): boolean {
   for (let col = minCol; col <= maxCol; col += 1) {
-    if (grid.getText(row, col, { trim }) === target) {
+    if (grid.getText(row, col, { trim }).toLowerCase() === targetLower) {
       return true;
     }
   }
@@ -117,15 +117,42 @@ function colSpanMatchesValue(
   col: number,
   minRow: number,
   maxRow: number,
-  target: string,
+  targetLower: string,
   trim: boolean,
 ): boolean {
   for (let row = minRow; row <= maxRow; row += 1) {
-    if (grid.getText(row, col, { trim }) === target) {
+    if (grid.getText(row, col, { trim }).toLowerCase() === targetLower) {
       return true;
     }
   }
   return false;
+}
+
+function buildContiguousColRuns(cols: readonly number[]): readonly { start: number; end: number }[] {
+  if (cols.length === 0) {
+    return [];
+  }
+  const sorted = [...cols].sort((a, b) => a - b);
+  const first = sorted[0];
+  if (first === undefined) {
+    return [];
+  }
+  const runs: { start: number; end: number }[] = [];
+  let runStart = first;
+  let runEnd = first;
+  for (let i = 1; i < sorted.length; i += 1) {
+    const col = sorted[i];
+    if (col === undefined) continue;
+    if (col === runEnd + 1) {
+      runEnd = col;
+    } else {
+      runs.push({ start: runStart, end: runEnd });
+      runStart = col;
+      runEnd = col;
+    }
+  }
+  runs.push({ start: runStart, end: runEnd });
+  return runs;
 }
 
 function buildContiguousRowRanges(
@@ -258,12 +285,15 @@ export function resolveDataRange(
     };
   }
 
-  const { start, mergedHeaderAdjusted } = computeStartCoordinate(
-    grid,
-    mapping.direction,
-    header.range,
-    header.cells,
-  );
+  const hasHeader = mapping.hasHeader ?? true;
+  const skipBlank = mapping.skipBlank === true;
+
+  const { start, mergedHeaderAdjusted } = hasHeader
+    ? computeStartCoordinate(grid, mapping.direction, header.range, header.cells)
+    : {
+        start: mapping.direction === "below" ? header.range.start.row : header.range.start.col,
+        mergedHeaderAdjusted: false,
+      };
 
   // continuous
   if (mapping.direction === "below") {
@@ -288,14 +318,22 @@ export function resolveDataRange(
         if (skipHiddenRows && grid.hiddenRows.has(r)) {
           continue;
         }
+        if (skipBlank && isRowSpanBlank(grid, r, minCol, maxCol, trim)) {
+          continue;
+        }
         steps.push(r);
       }
     } else if (mapping.rangeType === "limiter") {
       if (typeof mapping.rangeValue !== "number" || !Number.isInteger(mapping.rangeValue)) {
         throw new Error(`mapping \`${mapping.key}\`: expected positive integer for limiter`);
       }
-      for (let r = start; r < grid.rowCount && steps.length < mapping.rangeValue; r += 1) {
+      let windowSeen = 0;
+      for (let r = start; r < grid.rowCount && windowSeen < mapping.rangeValue; r += 1) {
         if (skipHiddenRows && grid.hiddenRows.has(r)) {
+          continue;
+        }
+        windowSeen += 1;
+        if (skipBlank && isRowSpanBlank(grid, r, minCol, maxCol, trim)) {
           continue;
         }
         steps.push(r);
@@ -314,13 +352,16 @@ export function resolveDataRange(
       if (typeof mapping.rangeValue !== "string") {
         throw new Error(`mapping \`${mapping.key}\`: expected string for untilValue`);
       }
-      const target = trim ? mapping.rangeValue.trim() : mapping.rangeValue;
+      const targetLower = (trim ? mapping.rangeValue.trim() : mapping.rangeValue).toLowerCase();
       for (let r = start; r < grid.rowCount; r += 1) {
         if (skipHiddenRows && grid.hiddenRows.has(r)) {
           continue;
         }
-        if (rowSpanMatchesValue(grid, r, minCol, maxCol, target, trim)) {
+        if (rowSpanMatchesValue(grid, r, minCol, maxCol, targetLower, trim)) {
           break;
+        }
+        if (skipBlank && isRowSpanBlank(grid, r, minCol, maxCol, trim)) {
+          continue;
         }
         steps.push(r);
       }
@@ -355,6 +396,9 @@ export function resolveDataRange(
       }
       const clampedEndCol = Math.min(requestedEndCol, grid.colCount - 1);
       for (let c = start; c <= clampedEndCol; c += 1) {
+        if (skipBlank && isColSpanBlank(grid, c, minRow, maxRow, trim)) {
+          continue;
+        }
         steps.push(c);
       }
     } else if (mapping.rangeType === "limiter") {
@@ -363,6 +407,9 @@ export function resolveDataRange(
       }
       const endCol = Math.min(start + mapping.rangeValue - 1, grid.colCount - 1);
       for (let c = start; c <= endCol; c += 1) {
+        if (skipBlank && isColSpanBlank(grid, c, minRow, maxRow, trim)) {
+          continue;
+        }
         steps.push(c);
       }
     } else if (mapping.rangeType === "untilBlank") {
@@ -376,25 +423,23 @@ export function resolveDataRange(
       if (typeof mapping.rangeValue !== "string") {
         throw new Error(`mapping \`${mapping.key}\`: expected string for untilValue`);
       }
-      const target = trim ? mapping.rangeValue.trim() : mapping.rangeValue;
+      const targetLower = (trim ? mapping.rangeValue.trim() : mapping.rangeValue).toLowerCase();
       for (let c = start; c < grid.colCount; c += 1) {
-        if (colSpanMatchesValue(grid, c, minRow, maxRow, target, trim)) {
+        if (colSpanMatchesValue(grid, c, minRow, maxRow, targetLower, trim)) {
           break;
+        }
+        if (skipBlank && isColSpanBlank(grid, c, minRow, maxRow, trim)) {
+          continue;
         }
         steps.push(c);
       }
     }
 
-    const firstStep = steps[0];
-    const lastStep = steps[steps.length - 1];
-    const ranges: CellRange[] =
-      firstStep !== undefined && lastStep !== undefined
-        ? buildContiguousRowRanges(
-            getVisibleRowsInSpan(grid, minRow, maxRow, skipHiddenRows),
-            firstStep,
-            lastStep,
-          )
-        : [];
+    const visibleRows = getVisibleRowsInSpan(grid, minRow, maxRow, skipHiddenRows);
+    const ranges: CellRange[] = [];
+    for (const colRun of buildContiguousColRuns(steps)) {
+      ranges.push(...buildContiguousRowRanges(visibleRows, colRun.start, colRun.end));
+    }
 
     return { ranges, steps, truncated, mergedHeaderAdjusted };
   }
@@ -421,6 +466,9 @@ export function resolveDataRange(
     }
     const effectiveStart = Math.min(start, grid.colCount - 1);
     for (let c = effectiveStart; c >= requestedEndCol; c -= 1) {
+      if (skipBlank && isColSpanBlank(grid, c, minRow, maxRow, trim)) {
+        continue;
+      }
       steps.push(c);
     }
   } else if (mapping.rangeType === "limiter") {
@@ -431,6 +479,9 @@ export function resolveDataRange(
       const effectiveStart = Math.min(start, grid.colCount - 1);
       const endCol = Math.max(0, effectiveStart - mapping.rangeValue + 1);
       for (let c = effectiveStart; c >= endCol; c -= 1) {
+        if (skipBlank && isColSpanBlank(grid, c, minRow, maxRow, trim)) {
+          continue;
+        }
         steps.push(c);
       }
     }
@@ -448,27 +499,25 @@ export function resolveDataRange(
       throw new Error(`mapping \`${mapping.key}\`: expected string for untilValue`);
     }
     if (start >= 0 && grid.colCount > 0) {
-      const target = trim ? mapping.rangeValue.trim() : mapping.rangeValue;
+      const targetLower = (trim ? mapping.rangeValue.trim() : mapping.rangeValue).toLowerCase();
       const effectiveStart = Math.min(start, grid.colCount - 1);
       for (let c = effectiveStart; c >= 0; c -= 1) {
-        if (colSpanMatchesValue(grid, c, minRow, maxRow, target, trim)) {
+        if (colSpanMatchesValue(grid, c, minRow, maxRow, targetLower, trim)) {
           break;
+        }
+        if (skipBlank && isColSpanBlank(grid, c, minRow, maxRow, trim)) {
+          continue;
         }
         steps.push(c);
       }
     }
   }
 
-  const firstStep = steps[0];
-  const lastStep = steps[steps.length - 1];
-  const ranges: CellRange[] =
-    firstStep !== undefined && lastStep !== undefined
-      ? buildContiguousRowRanges(
-          getVisibleRowsInSpan(grid, minRow, maxRow, skipHiddenRows),
-          lastStep,
-          firstStep,
-        )
-      : [];
+  const visibleRows = getVisibleRowsInSpan(grid, minRow, maxRow, skipHiddenRows);
+  const ranges: CellRange[] = [];
+  for (const colRun of buildContiguousColRuns(steps)) {
+    ranges.push(...buildContiguousRowRanges(visibleRows, colRun.start, colRun.end));
+  }
 
   return { ranges, steps, truncated, mergedHeaderAdjusted };
 }

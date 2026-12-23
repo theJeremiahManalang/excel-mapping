@@ -22,6 +22,10 @@ export interface ExtractFromGridOptions {
   readonly trim?: boolean | undefined;
   readonly skipHiddenRows?: boolean | undefined;
   readonly strict?: boolean | undefined;
+  /** Optional mapping key (or array of keys, or `"*"`) to extract instead of all mappings. */
+  readonly mappingKey?: string | readonly string[] | undefined;
+  /** Optional column keys to keep for continuous mappings (`["*"]` or omitted keeps all). Rejected on single mappings. */
+  readonly columns?: readonly string[] | undefined;
 }
 
 export interface ExtractOptions {
@@ -31,6 +35,10 @@ export interface ExtractOptions {
   readonly trim?: boolean | undefined;
   readonly skipHiddenRows?: boolean | undefined;
   readonly strict?: boolean | undefined;
+  /** Optional mapping key (or array of keys, or `"*"`) to extract instead of all mappings. */
+  readonly mappingKey?: string | readonly string[] | undefined;
+  /** Optional column keys to keep for continuous mappings (`["*"]` or omitted keeps all). Rejected on single mappings. */
+  readonly columns?: readonly string[] | undefined;
   readonly limits?: ParseLimits | undefined;
   readonly adapter?: WorkbookAdapter | undefined;
 }

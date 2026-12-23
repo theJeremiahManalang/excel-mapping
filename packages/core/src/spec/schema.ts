@@ -46,6 +46,7 @@ export const ColumnFieldSchema = z
         "Column key must be non-empty lowercase snake_case (letters, digits, and single underscores)",
       ),
     labels: z.array(z.string()),
+    position: z.string().nullable().optional(),
   })
   .strict();
 
@@ -64,6 +65,10 @@ export const MappingRuleSchema = z
     rangeValue: z.union([z.string(), z.number()]).nullable(),
     columns: z.array(ColumnFieldSchema).nullable().optional(),
     expectedHeaderText: z.array(z.string()).nullable().optional(),
+    skipBlank: z.boolean().optional(),
+    hasHeader: z.boolean().optional(),
+    parentKey: z.string().nullable().optional(),
+    primary: z.boolean().optional(),
   })
   .strict()
   .superRefine((rule, ctx) => {
@@ -137,8 +142,83 @@ export const MappingRuleSchema = z
           message: `${label}: columns must be null or omitted for occurrence \`single\``,
         });
       }
+      if (rule.skipBlank === true) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["skipBlank"],
+          message: `${label}: skipBlank is only supported for occurrence \`continuous\``,
+        });
+      }
+      if (rule.hasHeader === false) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["hasHeader"],
+          message: `${label}: hasHeader is only supported for occurrence \`continuous\``,
+        });
+      }
+      if (rule.parentKey !== undefined && rule.parentKey !== null) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["parentKey"],
+          message: `${label}: parentKey is only supported for occurrence \`continuous\``,
+        });
+      }
+      if (rule.primary === true) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["primary"],
+          message: `${label}: primary is only supported for headered top-level \`continuous\` mappings`,
+        });
+      }
     } else {
       // continuous
+      const hasHeader = rule.hasHeader ?? true;
+      const isConnected = rule.parentKey !== undefined && rule.parentKey !== null;
+
+      if (rule.skipBlank === true && rule.rangeType === "untilBlank") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["skipBlank"],
+          message: `${label}: skipBlank is not valid with rangeType \`untilBlank\``,
+        });
+      }
+
+      if (isConnected) {
+        if (!KEY_PATTERN.test(rule.parentKey ?? "")) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["parentKey"],
+            message: `${label}: parentKey must be a valid snake_case mapping key`,
+          });
+        } else if (rule.parentKey === rule.key) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["parentKey"],
+            message: `${label}: cannot connect a mapping to itself`,
+          });
+        }
+        if (hasHeader) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["hasHeader"],
+            message: `${label}: connected mapping (with parentKey) must have hasHeader set to false`,
+          });
+        }
+        if (rule.primary === true) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["primary"],
+            message: `${label}: connected mapping cannot be marked as primary`,
+          });
+        }
+      } else if (!hasHeader && rule.primary === true) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["primary"],
+          message: `${label}: headerless mapping cannot be marked as primary`,
+        });
+      }
+
       if (rule.direction === "above") {
         ctx.addIssue({
           code: "custom",
@@ -207,11 +287,13 @@ export const MappingRuleSchema = z
               path: ["rangeValue"],
               message: `${label}: rangeValue must be a valid end row number for direction \`below\` with rangeType \`cellRange\``,
             });
-          } else if (rule.rangeValue <= start.row) {
+          } else if (hasHeader ? rule.rangeValue <= start.row : rule.rangeValue < start.row) {
             ctx.addIssue({
               code: "custom",
               path: ["rangeValue"],
-              message: `${label}: rangeValue row (${String(rule.rangeValue)}) must be greater than header row (${String(start.row)}) for direction \`below\``,
+              message: hasHeader
+                ? `${label}: rangeValue row (${String(rule.rangeValue)}) must be greater than header row (${String(start.row)}) for direction \`below\``
+                : `${label}: rangeValue row (${String(rule.rangeValue)}) must be greater than or equal to start row (${String(start.row)}) for headerless direction \`below\``,
             });
           }
         } else if (start !== null && (rule.direction === "right" || rule.direction === "left")) {
@@ -229,17 +311,27 @@ export const MappingRuleSchema = z
                 path: ["rangeValue"],
                 message: `${label}: rangeValue \`${rule.rangeValue}\` is not a valid uppercase column letter`,
               });
-            } else if (rule.direction === "right" && targetCol <= start.col) {
+            } else if (
+              rule.direction === "right" &&
+              (hasHeader ? targetCol <= start.col : targetCol < start.col)
+            ) {
               ctx.addIssue({
                 code: "custom",
                 path: ["rangeValue"],
-                message: `${label}: rangeValue column \`${rule.rangeValue}\` must be to the right of header column for direction \`right\``,
+                message: hasHeader
+                  ? `${label}: rangeValue column \`${rule.rangeValue}\` must be to the right of header column for direction \`right\``
+                  : `${label}: rangeValue column \`${rule.rangeValue}\` must be at or to the right of start column for headerless direction \`right\``,
               });
-            } else if (rule.direction === "left" && targetCol >= start.col) {
+            } else if (
+              rule.direction === "left" &&
+              (hasHeader ? targetCol >= start.col : targetCol > start.col)
+            ) {
               ctx.addIssue({
                 code: "custom",
                 path: ["rangeValue"],
-                message: `${label}: rangeValue column \`${rule.rangeValue}\` must be to the left of header column for direction \`left\``,
+                message: hasHeader
+                  ? `${label}: rangeValue column \`${rule.rangeValue}\` must be to the left of header column for direction \`left\``
+                  : `${label}: rangeValue column \`${rule.rangeValue}\` must be at or to the left of start column for headerless direction \`left\``,
               });
             }
           }
@@ -277,6 +369,7 @@ export const MappingRuleSchema = z
 
       if (rule.columns !== undefined && rule.columns !== null) {
         const seenColKeys = new Map<string, number>();
+        const seenPositions = new Map<string, number>();
         for (let i = 0; i < rule.columns.length; i += 1) {
           const col = rule.columns[i];
           if (!col) continue;
@@ -289,6 +382,39 @@ export const MappingRuleSchema = z
             });
           } else {
             seenColKeys.set(col.key, i);
+          }
+
+          if (col.position !== undefined && col.position !== null) {
+            const pos = col.position.trim();
+            if (rule.direction === "below") {
+              if (colLettersToIndex(pos) === null) {
+                ctx.addIssue({
+                  code: "custom",
+                  path: ["columns", i, "position"],
+                  message: `${label}: column \`${col.key}\` position \`${col.position}\` must be an uppercase column letter (e.g. "A", "B") for direction \`below\``,
+                });
+              }
+            } else if (rule.direction === "right" || rule.direction === "left") {
+              const rowNum = /^[1-9]\d*$/.test(pos) ? Number.parseInt(pos, 10) : NaN;
+              if (!Number.isInteger(rowNum) || rowNum < 1 || rowNum > MAX_EXCEL_ROW) {
+                ctx.addIssue({
+                  code: "custom",
+                  path: ["columns", i, "position"],
+                  message: `${label}: column \`${col.key}\` position \`${col.position}\` must be a 1-based row number (e.g. "1", "2") for direction \`${rule.direction}\``,
+                });
+              }
+            }
+
+            const firstPosIdx = seenPositions.get(pos);
+            if (firstPosIdx !== undefined) {
+              ctx.addIssue({
+                code: "custom",
+                path: ["columns", i, "position"],
+                message: `${label}: duplicate column position \`${pos}\` (already used at columns[${String(firstPosIdx)}])`,
+              });
+            } else {
+              seenPositions.set(pos, i);
+            }
           }
         }
       }
@@ -351,6 +477,9 @@ export const MappingConfigSchema = z
   .strict()
   .superRefine((config, ctx) => {
     const seenKeys = new Map<string, number>();
+    const ruleByKey = new Map<string, (typeof config.mappings)[number]>();
+    let firstPrimaryIndex: number | null = null;
+
     for (let i = 0; i < config.mappings.length; i += 1) {
       const mapping = config.mappings[i];
       if (!mapping) continue;
@@ -363,6 +492,42 @@ export const MappingConfigSchema = z
         });
       } else {
         seenKeys.set(mapping.key, i);
+        ruleByKey.set(mapping.key, mapping);
+      }
+
+      if (mapping.primary === true) {
+        if (firstPrimaryIndex !== null) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["mappings", i, "primary"],
+            message: `mapping \`${mapping.key}\`: only one mapping can be marked as primary (already set at mappings[${String(firstPrimaryIndex)}])`,
+          });
+        } else {
+          firstPrimaryIndex = i;
+        }
+      }
+    }
+
+    for (let i = 0; i < config.mappings.length; i += 1) {
+      const mapping = config.mappings[i];
+      if (!mapping || mapping.parentKey === undefined || mapping.parentKey === null) continue;
+      const parent = ruleByKey.get(mapping.parentKey);
+      if (!parent) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["mappings", i, "parentKey"],
+          message: `mapping \`${mapping.key}\`: parentKey \`${mapping.parentKey}\` does not match any mapping in config`,
+        });
+      } else if (
+        parent.occurrence !== "continuous" ||
+        (parent.hasHeader ?? true) === false ||
+        (parent.parentKey !== undefined && parent.parentKey !== null)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["mappings", i, "parentKey"],
+          message: `mapping \`${mapping.key}\`: parentKey \`${mapping.parentKey}\` must reference a headered top-level continuous mapping`,
+        });
       }
     }
   });
